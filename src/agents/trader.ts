@@ -8,13 +8,15 @@ import { describeGap, investmentGap } from '../strategy/investment';
 import { runAgentLoop, type TurnLimits } from './agentLoop';
 
 /**
- * How long one trader turn may run. A normal review takes about 10–20 model round trips; 40
- * leaves room for a busy day without letting one turn run for hours (one ran 24h with 346
- * round trips). One request is capped at ~200k characters (~50k input tokens), so 40 full
- * rounds is about 2M input tokens — the token limit stops a turn whose context is always full
- * even if it has rounds left. Five rounds before the end the model is told to decide now.
+ * How long one trader turn may run. T-27 measured a median of 22 model round trips per turn,
+ * with 8 of 20 turns using 30 or more (docs/research/turn-round-limit.md); 40 leaves room for
+ * a busy day without letting one turn run for hours (one ran 24h with 346 round trips). One
+ * request is capped at ~200k characters (~50k input tokens), so 40 full rounds is about 2M
+ * input tokens — the token limit stops a turn whose context is always full even if it has
+ * rounds left. Eight rounds before the end (after round 32) the model is told to decide now,
+ * so the many turns that run past 30 rounds still get a few rounds to wrap up.
  */
-export const TRADER_TURN_LIMITS: TurnLimits = { maxRounds: 40, maxInputTokens: 2_000_000, warnRounds: 5 };
+export const TRADER_TURN_LIMITS: TurnLimits = { maxRounds: 40, maxInputTokens: 2_000_000, warnRounds: 8 };
 /** An operator's direct turn only answers what was asked, so it gets half the room. */
 export const DIRECT_TURN_LIMITS: TurnLimits = { maxRounds: 20, maxInputTokens: 1_000_000, warnRounds: 4 };
 import { boundedCycleContext } from './savedResults';

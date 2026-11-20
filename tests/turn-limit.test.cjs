@@ -57,6 +57,21 @@ test('a model that never stops is ended at the round limit, warned first', async
   assert.equal(again.endReason, 'round_limit');
 });
 
+test('the trader turn limits warn after round 32 of 40', async () => {
+  const { TRADER_TURN_LIMITS } = require('../src/agents/trader');
+  assert.equal(TRADER_TURN_LIMITS.maxRounds, 40);
+  assert.equal(TRADER_TURN_LIMITS.warnRounds, 8);
+  assert.equal(TRADER_TURN_LIMITS.maxInputTokens, 2_000_000);
+  const { provider, sawWarning } = endlessModel();
+  const turn = await runAgentLoop({ context: { requestId: 'trader-limits', actorId: 'test', role: 'trader' }, registry: registry(), provider,
+    messages: start, systemPrompt: '', maxTokens: 100, limits: TRADER_TURN_LIMITS });
+  assert.equal(turn.endReason, 'round_limit');
+  assert.equal(turn.rounds, 40);
+  // Rounds 1..32 ran without the warning; it is added after round 32, so request 33 is the first to carry it.
+  assert.equal(sawWarning.indexOf(true), 32, 'first warned after round 32, not before');
+  assert.ok(sawWarning.slice(32).every(Boolean), 'warning kept to the end');
+});
+
 test('the input-token limit also ends the turn, after a warning', async () => {
   const { provider, sawWarning } = endlessModel(100);
   const turn = await runAgentLoop({ context: { requestId: 'heavy', actorId: 'test', role: 'trader' }, registry: registry(), provider,
