@@ -296,8 +296,6 @@ export async function runLearning(opts: { propose?: boolean; refresh?: boolean; 
   const live: LearningLive = { at, weights, active: active.map(c => ({ id: c.id, name: c.name, code: c.code, idea: c.idea, ...(c.scale ? { scale: c.scale } : {}) })) };
   transaction(() => {
     saveValue('learningLive', live);
-    // Kept separately too: the composite reads it on every tick and needs only the numbers.
-    saveValue('learningWeights', weights);
     appendRecord(RUNS, 'run-' + at, at, { id: 'run-' + at, type: 'run', at, tradingDay: today, weightsBefore: prev?.weights ?? {},
       weightsAfter: weights, active: live.active, signals: rows, changes: [...changes] } satisfies LearningRun);
   });
@@ -446,7 +444,6 @@ export function rollbackLearning(runId: string, now = new Date()): LearningRun {
       saveRecord(KIND, c.id, c);
     }
     saveValue('learningLive', { at, weights: out.weightsAfter, active } satisfies LearningLive);
-    saveValue('learningWeights', out.weightsAfter);
     appendRecord(RUNS, out.id, at, out);
   });
   logger.info(`[Learning] weights ${note}`);

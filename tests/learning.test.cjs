@@ -60,10 +60,18 @@ test('with nothing learned the composite is the plain average it always was', ()
 });
 
 test('saved weights change how much each signal counts', () => {
-  storage.saveValue('learningWeights', { 'EMA Momentum': 2, MACD: 0 });
+  storage.saveValue('learningLive', { at: 'x', weights: { 'EMA Momentum': 2, MACD: 0 }, active: [] });
   const t = signalTally([{ name: 'EMA Momentum', score: 0.5, detail: '' }, { name: 'MACD', score: -0.9, detail: '' }, { name: 'Volume', score: 0.2, detail: '' }]);
   assert.equal(t.composite, 0.4);  // (2*0.5 + 0*-0.9 + 1*0.2) / 3
-  storage.deleteValue('learningWeights');
+  storage.deleteValue('learningLive');
+});
+
+test('an old data folder holding only learningWeights still loads its weights', () => {
+  storage.saveValue('learningWeights', { 'EMA Momentum': 2, MACD: 0 });
+  try {
+    const t = signalTally([{ name: 'EMA Momentum', score: 0.5, detail: '' }, { name: 'MACD', score: -0.9, detail: '' }, { name: 'Volume', score: 0.2, detail: '' }]);
+    assert.equal(t.composite, 0.4);
+  } finally { storage.deleteValue('learningWeights'); }
 });
 
 test('a signal that knows next week scores a high IC; noise scores about zero', () => {
@@ -125,7 +133,7 @@ test('each learning run is kept with before/after weights, drift is capped, and 
 
   const back = loop.rollbackLearning(runs[0].id);
   assert.equal(back.restoredFrom, runs[0].id);
-  assert.deepEqual(storage.readValue('learningWeights'), first.weights);
+  assert.equal(storage.readValue('learningWeights'), undefined, 'weights live only in learningLive');
   assert.deepEqual(storage.readValue('learningLive').weights, first.weights);
   assert.throws(() => loop.rollbackLearning('run-nope'), /No learning run/);
 });
@@ -206,7 +214,7 @@ test('a model-written idea must agree with the ETF-only check before shadow', as
   assert.match(noEtf.reason, /no ETF-only exam figure/);
   for (const c of loop.candidates()) storage.deleteRecord('learning-signals', c.id);
   fs.rmSync(dir, { recursive: true, force: true });
-  storage.deleteValue('learningLive'); storage.deleteValue('learningWeights');
+  storage.deleteValue('learningLive');
 });
 
 test('real closed trades are graded per signal from the scores saved at entry; older entries without them are skipped', () => {
@@ -332,8 +340,7 @@ test('a learned signal is centred with its learning-period median before it ente
   const window = feature => Array.from({ length: 60 }, (_, i) => ({ t: new Date(Date.UTC(2026, 0, 1) + i * 86_400_000).toISOString(),
     o: 100, h: 100, l: 100, c: 100, v: i === 59 ? 1e6 + feature * 1e6 : 1e6 }));
   const composite = (feature, active) => {
-    storage.saveValue('learningLive', { at: 'x', weights: {}, active });
-    storage.saveValue('learningWeights', { 'Learned: high': 2 });
+    storage.saveValue('learningLive', { at: 'x', weights: { 'Learned: high': 2 }, active });
     return signalTally(computeSignals(window(feature), policy())).composite;
   };
   const base = composite(0, []);
@@ -350,7 +357,7 @@ test('a learned signal is centred with its learning-period median before it ente
   // One with no saved scale whose median is near 0 counts as it is.
   const centred = { id: 'sig-centred', name: 'high', code: 'function signal(o,h,l,c,v){ return 0.1 * Math.max(-1, Math.min(1, (v[v.length-1] - 1e6) / 1e6)) }' };
   assert.ok(composite(0.5, [centred]) > composite(0.5, []));
-  storage.deleteValue('learningLive'); storage.deleteValue('learningWeights');
+  storage.deleteValue('learningLive');
 });
 
 test('period stats for a fixed set of days: mean, overlap-corrected t, hit rate, spread, market split', () => {
