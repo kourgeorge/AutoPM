@@ -23,7 +23,8 @@ import type { Bar } from '../core/types';
 import type { Policy } from '../policy/types';
 import { Signal, SignalContext } from '../signals/signal';
 import { BUILT_IN_SIGNALS } from '../signals/registry';
-import { SandboxedSignal, median, type ScoreScale } from '../signals/sandboxed';
+import { SandboxedSignal, type ScoreScale } from '../signals/sandboxed';
+import { r, mean, stdev, median } from '../review/metrics';
 import { WINDOW, windowAt } from './sandbox';
 
 export const HORIZON = 5;
@@ -190,12 +191,11 @@ function dayResults(sc: Scored, k: number): DayResult[] {
   return out;
 }
 
-const r3 = (x: number | null) => x === null || !Number.isFinite(x) ? null : Math.round(x * 1000) / 1000;
-function stats(rows: DayResult[], overlap = 1): PeriodStats {
+const r3 = (x: number | null) => r(x, 3);
+/** Exported for tests only. */
+export function stats(rows: DayResult[], overlap = 1): PeriodStats {
   const n = rows.length;
-  const mean = (xs: number[]) => xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null;
-  const ics = rows.map(r => r.ic), m = mean(ics);
-  const sd = n > 1 && m !== null ? Math.sqrt(ics.reduce((a, x) => a + (x - m) ** 2, 0) / (n - 1)) : null;
+  const ics = rows.map(r => r.ic), m = mean(ics), sd = stdev(ics);
   return {
     days: n, meanIC: r3(m),
     tStat: m !== null && sd ? r3(m / (sd / Math.sqrt(n)) / Math.sqrt(overlap)) : null,
@@ -236,7 +236,7 @@ export function scoreScale(u: Universe, sc: Scored, k: number): ScoreScale | nul
   if (!xs.length) xs = collect(sc.points);
   const m = median(xs);
   if (m === null) return null;
-  return { median: r3(m)!, spread: Math.round(median(xs.map(x => Math.abs(x - m)))! * 1e4) / 1e4 };
+  return { median: r3(m)!, spread: r(median(xs.map(x => Math.abs(x - m))), 4)! };
 }
 
 /** Whether a date is on the every-fifth-day grid (daily dates in the last year are a superset). */

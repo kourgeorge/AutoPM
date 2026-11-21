@@ -755,3 +755,65 @@ test('a refused target restore fails plainly: no pause, no lock, record matches 
   const snap = state.getPositionSnapshot('IBM');
   assert.equal(snap.takeProfitLevel, undefined); assert.equal(snap.stopOrderId, 'stop-3');
 });
+
+/** A submitted entry for 2 AAPL as broker order B1 that the broker can no longer find. */
+function lostEntry() {
+  const p = entry(true);
+  actions.transitionOrder(p.id, 'executing');
+  actions.transitionOrder(p.id, 'submitted', { result: { brokerOrderId: 'B1', qty: 2 } });
+  brokerOrder = null;
+  return actions.getOrder(p.id);
+}
+function saveFills(p, list) {
+  const { recordFills } = require('../src/review/fills');
+  const base = p.createdAt + 1000;
+  recordFills(list.map((f, i) => ({ execId: 'exec-' + i, brokerOrderId: 'B1', permId: null, symbol: 'AAPL', side: 'buy', fee: null,
+    at: new Date(base + i * 1000).toISOString(), ...f })));
+}
+
+test('reconcile settles a lost entry from two saved fills at their average price', async () => {
+  const p = lostEntry();
+  saveFills(p, [{ qty: 1, price: 100 }, { qty: 1, price: 102 }]);
+  await executor.sweepOrders();
+  const done = actions.getOrder(p.id);
+  assert.equal(done.status, 'executed', JSON.stringify(done.result));
+  assert.equal(done.result.filledPrice, 101);
+  assert.equal(done.result.filledQty, 2);
+  const snap = state.getPositionSnapshot('AAPL');
+  assert.equal(snap.entryPrice, 101);
+  assert.equal(snap.stopLevel, 95);
+  assert.equal(placed, 0, 'nothing is resubmitted');
+});
+
+test('reconcile settles a lost entry from one saved fill for the whole order', async () => {
+  const p = lostEntry();
+  saveFills(p, [{ qty: 2, price: 101 }]);
+  await executor.sweepOrders();
+  const done = actions.getOrder(p.id);
+  assert.equal(done.status, 'executed', JSON.stringify(done.result));
+  assert.equal(done.result.filledPrice, 101);
+});
+
+test('a lost entry with only part of its shares in saved fills stays unknown', async () => {
+  const p = lostEntry();
+  saveFills(p, [{ qty: 1, price: 100 }]);
+  await executor.sweepOrders();
+  assert.equal(actions.getOrder(p.id).status, 'unknown');
+  assert.equal(state.getPositionSnapshot('AAPL'), undefined);
+});
+
+test('a saved fill dated before the order was created does not settle it', async () => {
+  const p = lostEntry();
+  saveFills(p, [{ qty: 2, price: 101, at: new Date(p.createdAt - 60_000).toISOString() }]);
+  await executor.sweepOrders();
+  assert.equal(actions.getOrder(p.id).status, 'unknown');
+  assert.equal(state.getPositionSnapshot('AAPL'), undefined);
+});
+
+test('a saved sell fill does not settle an entry', async () => {
+  const p = lostEntry();
+  saveFills(p, [{ qty: 2, price: 101, side: 'sell' }]);
+  await executor.sweepOrders();
+  assert.equal(actions.getOrder(p.id).status, 'unknown');
+  assert.equal(state.getPositionSnapshot('AAPL'), undefined);
+});
