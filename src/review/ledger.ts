@@ -33,6 +33,13 @@ export interface TradeOutcome {
   /** Quantity-weighted average across the fills consumed, not a decision-time estimate. */
   entryPrice: number;
   exitPrice: number;
+  /**
+   * The price each leg's order expected when it was placed (the order's `price`, from the
+   * journal), null when no executed decision matches or none was stated. Against the fill
+   * price above it is the leg's slippage — see `scorecard().slippage`.
+   */
+  entryIntendedPrice: number | null;
+  exitIntendedPrice: number | null;
 
   /** Before fees. Always known, because it needs nothing but fills. */
   grossPnL: number;
@@ -264,6 +271,8 @@ function assemble(
     holdingMs: Date.parse(exit.lastAt) - Date.parse(entry.firstAt),
     entryPrice,
     exitPrice,
+    entryIntendedPrice: priceOrNull(entryDecision?.intendedPrice),
+    exitIntendedPrice:  priceOrNull(exitDecision?.intendedPrice),
     grossPnL,
     returnPct: (grossPnL / (entryPrice * qty)) * 100,
     fees,
@@ -286,6 +295,11 @@ function assemble(
     exitLessonsCited: exitDecision?.lessonsCited ?? null,
     unexplained,
   };
+}
+
+/** A usable price, or null: a missing, zero or negative intended price cannot be measured against. */
+function priceOrNull(p: number | null | undefined): number | null {
+  return typeof p === 'number' && Number.isFinite(p) && p > 0 ? p : null;
 }
 
 function firstMatch(

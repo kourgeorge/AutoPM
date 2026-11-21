@@ -18,6 +18,7 @@
 
 import { getPolicy } from '../policy/load';
 import { computeOutcomes, type TradeOutcome } from './ledger';
+import { marketSession } from '../core/time';
 
 /**
  * Where a mean-over-sigma stops being a measurement.
@@ -190,10 +191,69 @@ export interface Scorecard {
   /** Whether a policy change moved the numbers. Null-keyed as "unknown" for old records. */
   byPolicyVersion: Record<string, GroupStats>;
 
+  /** Live slippage per order leg: fill price against the price the order intended. */
+  slippage: SlippageReport;
+
   /**
    * Facts about the data that limit what any of the above can support. Not advice.
    */
   caveats: string[];
+}
+
+/**
+ * Slippage over a set of order legs, each one `(fill − intended) / intended`, signed so a
+ * POSITIVE figure is a cost: a buy that filled above its intended price, or a sell that
+ * filled below it. Negative means the fill was better than intended.
+ */
+export interface SlippageStats {
+  /** Legs measured. Legs without an intended price are not here — they are not zero. */
+  count: number;
+  medianPct: number | null;
+  meanPct: number | null;
+  medianBps: number | null;
+  meanBps: number | null;
+}
+
+export interface SlippageReport {
+  all: SlippageStats;
+  /** Legs that filled 09:30–16:00 ET on a weekday, by the fill's clock. */
+  regular: SlippageStats;
+  /** Every other fill time — pre-market, after-hours, and overnight/weekend (crypto). */
+  extended: SlippageStats;
+  /** Legs left out because their order stated no intended price. */
+  skipped: number;
+}
+
+function slippageStats(costs: number[]): SlippageStats {
+  const med = median(costs), avg = mean(costs);
+  return {
+    count: costs.length,
+    medianPct: med == null ? null : r(med * 100, 4),
+    meanPct: avg == null ? null : r(avg * 100, 4),
+    medianBps: med == null ? null : r(med * 10_000, 2),
+    meanBps: avg == null ? null : r(avg * 10_000, 2),
+  };
+}
+
+/**
+ * Every entry and exit leg with an intended price becomes one sample. Measure only: nothing
+ * here feeds back into the backtest's assumed slippage.
+ */
+export function slippageReport(outcomes: TradeOutcome[]): SlippageReport {
+  const all: number[] = [], regular: number[] = [], extended: number[] = [];
+  let skipped = 0;
+  const leg = (side: 'buy' | 'sell', intended: number | null, fill: number, at: string) => {
+    if (intended == null || !(intended > 0) || !Number.isFinite(fill)) { skipped++; return; }
+    const raw = (fill - intended) / intended;
+    const cost = side === 'buy' ? raw : -raw;
+    all.push(cost);
+    (marketSession(new Date(at)) === 'open' ? regular : extended).push(cost);
+  };
+  for (const o of outcomes) {
+    leg('buy', o.entryIntendedPrice, o.entryPrice, o.entryAt);
+    leg('sell', o.exitIntendedPrice, o.exitPrice, o.exitAt);
+  }
+  return { all: slippageStats(all), regular: slippageStats(regular), extended: slippageStats(extended), skipped };
 }
 
 export interface TradeSummary {
@@ -404,6 +464,7 @@ export function scorecard(opts: { symbol?: string; days?: number } = {}): Scorec
       avgStopDistancePct: null, avgStopAtrMultiple: null, policyStopAtrMult,
     },
     bySymbol: {}, byPolicyVersion: {},
+    slippage: slippageReport([]),
     caveats: [
       'No completed round trips in this window — nothing here is measurable yet.',
       'get_benchmark still works with an empty ledger: it reads the equity curve, so it can say what the account did even when no round trip has closed.',
@@ -489,6 +550,8 @@ export function scorecard(opts: { symbol?: string; days?: number } = {}): Scorec
 
     bySymbol: groupBy(outcomes, o => o.symbol),
     byPolicyVersion: groupBy(outcomes, o => (o.policyVersion != null ? `v${o.policyVersion}` : 'unknown')),
+
+    slippage: slippageReport(outcomes),
 
     caveats,
   };
