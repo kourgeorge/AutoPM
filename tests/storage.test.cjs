@@ -132,13 +132,21 @@ test('request queries read only that request\'s payloads, before and after a rel
 test('an unfinished last line is dropped at startup; damage elsewhere still stops it', () => {
   store.resetStorage();
   store.appendRecord('torn', 'a', 'first', { n: 1 });
-  store.appendRecord('torn', 'b', 'second', { n: 2 });
+  store.appendRecord('torn', 'b', 'second', { n: 2, pad: 'x'.repeat(20000) });
   store.closeStorage();
   const file = path.join(directory, 'db/torn.jsonl');
-  fs.appendFileSync(file, '{"seq":99,"id":"c","at":"third","val');
+  const good = fs.readFileSync(file);
+  const tornBytes = '{"seq":99,"id":"c","at":"third","val';
+  fs.appendFileSync(file, tornBytes);
+  const originalSize = fs.statSync(file).size;
   assert.deepEqual(store.listRecords('torn').map(r => r.id), ['a', 'b']);
-  assert.ok(fs.readFileSync(file, 'utf8').endsWith('\n'), 'the torn tail was removed');
-  assert.ok(fs.readdirSync(path.join(directory, 'db')).some(f => f.startsWith('torn.jsonl.torn-')), 'a copy was kept');
+  assert.equal(store.readRecord('torn', 'b').n, 2);
+  assert.ok(fs.readFileSync(file).equals(good), 'the file ends right after the last good line');
+  const kept = fs.readdirSync(path.join(directory, 'db')).filter(f => f.startsWith('torn.jsonl.torn-'));
+  assert.equal(kept.length, 1, 'the dropped line was kept');
+  const keptBytes = fs.readFileSync(path.join(directory, 'db', kept[0]));
+  assert.equal(keptBytes.toString('utf8'), tornBytes, 'only the torn bytes were kept');
+  assert.ok(keptBytes.length * 100 < originalSize, 'the kept tail is much smaller than the file');
   store.appendRecord('torn', 'c', 'third', { n: 3 });
   store.closeStorage();
   assert.deepEqual(store.listRecords('torn').map(r => r.id), ['a', 'b', 'c']);

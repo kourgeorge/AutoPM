@@ -131,10 +131,29 @@ function eachEntry(file: string, fn: (e: any, offset: number, length: number) =>
     fn(e, offset, length);
   });
   if (torn) {
-    fs.copyFileSync(file, file + '.torn-' + Date.now());
+    // Keep only the dropped bytes, not a copy of the whole file: trajectories.jsonl is GBs, and
+    // a full copy on a full disk failed with ENOSPC and stopped startup (2026-11-20/22).
+    keepTail(file, torn.offset, file + '.torn-' + Date.now());
     fs.truncateSync(file, torn.offset);
-    console.error(`[Storage] ${file}: dropped an unfinished last line (a copy of the file was kept beside it).`);
+    console.error(`[Storage] ${file}: dropped an unfinished last line (the dropped line was kept beside it).`);
   }
+}
+
+/** Write the bytes of `file` from `from` to its end into `dest`, in chunks. */
+function keepTail(file: string, from: number, dest: string): void {
+  const src = fs.openSync(file, 'r');
+  try {
+    const out = fs.openSync(dest, 'w');
+    try {
+      const buf = Buffer.alloc(1024 * 1024);
+      let pos = from, n: number;
+      while ((n = fs.readSync(src, buf, 0, buf.length, pos)) > 0) {
+        let written = 0;
+        while (written < n) written += fs.writeSync(out, buf, written, n - written);
+        pos += n;
+      }
+    } finally { fs.closeSync(out); }
+  } finally { fs.closeSync(src); }
 }
 
 /** The live rows of one record file. */
