@@ -91,7 +91,9 @@ test('closed, and an unreadable calendar, refuse both entries and exits', async 
   await assert.rejects(() => orders.validateEntry(signal, 2), err => err.rule === 'market_closed');
   held = [{ symbol: 'AAPL', qty: 2, avgCost: 100, marketValue: 200 }];
   state.openPositionSnapshot({ symbol: 'AAPL', entryPrice: 100, stopLevel: 95 });
-  await assert.rejects(() => orders.validateExit('AAPL'), err => err.rule === 'market_closed');
+  await assert.rejects(() => orders.validateExit('AAPL'), err => err.rule === 'market_closed'
+    && !/deferred/.test(err.message) && /Nothing was sent or queued/.test(err.message)
+    && /Trading opens \w{3} \d{4}-\d\d-\d\d 04:00 ET/.test(err.message) && /protection stays at the broker/.test(err.message));
   broker.marketSession = async () => { throw new Error('calendar down'); };
   await assert.rejects(() => orders.validateExit('AAPL'), err => err.rule === 'market_closed' && /calendar down/.test(err.message));
 });

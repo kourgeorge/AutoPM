@@ -314,14 +314,21 @@ export function unresolvedDecisions(requestId: string, now: Date = new Date()): 
     const mine = calls.filter(c => sameSymbol(c.value.input?.symbol ?? parse<{ symbol?: string }>(c.value.result)?.symbol ?? '', symbol));
     const rows = journal.filter(r => sameSymbol(r.symbol!, symbol));
     const reviews = mine.filter(c => REVIEWS.includes(c.value.name)).flatMap(c => {
-      const r = parse<{ ok?: boolean; review?: { decision: ReviewLabel } }>(c.value.result);
-      return r?.ok && r.review ? [{ at: c.value.startedAt ?? c.at, decision: r.review.decision, position: c.value.name === 'record_position_review' }] : [];
+      const r = parse<{ ok?: boolean; unchanged?: boolean; review?: { decision: ReviewLabel } }>(c.value.result);
+      // An unchanged restatement (e.g. the same "exit at the open" plan re-recorded while the
+      // market is closed) is still this cycle's decision; its label is the one it repeated.
+      const decision = r?.ok ? r.review?.decision ?? (r.unchanged ? (c.value.input as { decision?: ReviewLabel } | undefined)?.decision : undefined) : undefined;
+      return decision ? [{ at: c.value.startedAt ?? c.at, decision, position: c.value.name === 'record_position_review' }] : [];
     });
     const lastReview = reviews.at(-1);
     const position = lastReview?.position ?? mine.some(c => c.value.name === 'compare_position_actions');
     const kind = position ? 'hold' : 'skip';
     if (lastReview && ['buy', 'reduce', 'exit'].includes(lastReview.decision)) {
-      if (!rows.some(r => ACTED.includes(r.kind) && r.at >= lastReview.at))
+      // While the market is closed no order can be sent and nothing queues one: the review is
+      // the plan recorded for the next session, and so is a market_closed refusal in this cycle
+      // (whichever came first). Demanding an order here made the trader retry refused exits.
+      const closedPlan = tick?.session === 'closed' || rows.some(r => r.kind === 'veto' && r.vetoRule === 'market_closed');
+      if (!closedPlan && !rows.some(r => ACTED.includes(r.kind) && r.at >= lastReview.at))
         out.push({ symbol, kind, problem: `your review says ${lastReview.decision}, but no ${lastReview.decision === 'buy' ? 'entry' : 'exit'} order was sent`,
           fields: { reviewDecision: lastReview.decision, ...(kind === 'skip' ? planFields(requestId, symbol) : {}) } });
     } else if (!lastReview && !rows.length && !researched.some(s => sameSymbol(s, symbol))) {

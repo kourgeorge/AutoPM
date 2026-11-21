@@ -584,6 +584,53 @@ test('a candidate decided in an earlier request stays decided until its price, s
   } finally { lastTick.resetLastTick(); policy.loadPolicy(); }
 });
 
+test('market closed: an exit review or a market_closed refusal is the decision, so sleep does not force a retry', () => {
+  const rd = from('journal/reviewDecisions'), lastTick = from('features/lastTick'), { savePositionReview } = from('journal/thesis');
+  state.updateState({ positionSnapshots: { 'BRK.B': { symbol: 'BRK.B', entryDecisionId: 'entry-brk' } } });
+  const tick = session => ({ session, portfolio: { grossDeployedPct: 100 }, account: { positionCount: 1, dayPnLPct: 0, equity: 100000 }, positions: {}, watchlist: {}, tickAt: new Date().toISOString(), policyVersion: 1 });
+  const review = (req, n) => {
+    storage.saveRecord('tool-calls', 'brk-snap-' + req + n, { name: 'get_position_review', kind: 'read', input: { symbol: 'BRK.B' }, finishedAt: new Date().toISOString(),
+      result: JSON.stringify({ evidenceId: 'brk-snap-' + req + n, symbol: 'BRK.B', positionKnown: true, managed: true, entryDecisionId: 'entry-brk', holding: { qty: 5 }, policyHash: policy.getPolicyHash() }) });
+    return asTool('trader', req, 'brk-prev-' + req + n, 'record_position_review', { symbol: 'BRK.B', decision: 'exit' }, () => savePositionReview({ symbol: 'BRK.B', decision: 'exit',
+      changedEvidence: 'Thesis is done; exit at the next open.', evidenceIds: ['brk-snap-' + req + n], snapshotId: 'brk-snap-' + req + n, unknowns: [], price: 500,
+      contextVariant: 'decision-context-v1', policyHash: policy.getPolicyHash(), holdingHorizonDays: null }));
+  };
+  try {
+    // The clock says closed: the exit review is the plan recorded for the next session.
+    lastTick.recordTick(tick('closed'));
+    assert.ok(review('req-closed', 1).review);
+    assert.deepEqual(rd.unresolvedDecisions('req-closed'), [], 'closed: no order is owed');
+    // The clock thinks it is open (a holiday), the guard refused with market_closed, then the
+    // trader re-recorded its exit review: that same refusal still closes the decision.
+    lastTick.recordTick(tick('open'));
+    agentContext.run({ role: 'trader', requestId: 'req-holiday', actorId: 'system' }, () =>
+      journal.recordDecision(journal.decision('veto', 'guard', { symbol: 'BRK.B', rationale: 'Market is closed', vetoRule: 'market_closed' })));
+    assert.ok(review('req-holiday', 1).unchanged, 'the same plan restated');
+    assert.deepEqual(rd.unresolvedDecisions('req-holiday'), [], 'a market_closed refusal is not retried');
+    // Open and no order: still owed, even when the exit review only restates the earlier one.
+    review('req-brk-open', 1);
+    assert.match(rd.unresolvedDecisions('req-brk-open').find(o => o.symbol === 'BRK.B')?.problem ?? '', /review says exit, but no exit order was sent/);
+  } finally { lastTick.resetLastTick(); }
+});
+
+test('the CLOSED market line says orders are refused until the open', async () => {
+  const original = traderTools.getMarketStatusSnapshot;
+  traderTools.getMarketStatusSnapshot = async () => ({ isOpen: false, session: 'closed', etTime: '18:05', minutesUntilChange: null, changeLabel: 'next trading day' });
+  try {
+    const context = await buildCycleContext(state.getState());
+    assert.match(context, /Market CLOSED \(execute_entry and execute_exit are refused until the market opens and nothing is queued/);
+  } finally { traderTools.getMarketStatusSnapshot = original; }
+});
+
+test('the closed-market exit refusal names the next open and does not claim a deferral', () => {
+  // Sunday 2026-11-22 23:05 UTC = 18:05 ET → next trading opens Monday 04:00 ET.
+  assert.match(orders.nextOpenLabel(new Date('2026-11-22T23:05:00Z')), /^Mon 2026-11-23 04:00 ET/);
+  // Friday 21:00 ET → Monday.
+  assert.match(orders.nextOpenLabel(new Date('2026-11-21T02:00:00Z')), /^Mon 2026-11-23 04:00 ET/);
+  // Tuesday 02:00 ET → the same day.
+  assert.match(orders.nextOpenLabel(new Date('2026-11-24T07:00:00Z')), /^Tue 2026-11-24 04:00 ET/);
+});
+
 test('get_pending_events groups all-clears to their ids and still serves them in full by kind', async () => {
   events.resetEventRegistry();
   const p = policy.getPolicy();
