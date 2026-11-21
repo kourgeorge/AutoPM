@@ -3,7 +3,7 @@
  *
  * Built-ins are listed here in code. Learned signals come from the learning layer's saved
  * state (`learningLive.active`) and join the trend family, the one the entry gate reads.
- * Weights come from `learningWeights`; a signal with no saved weight counts 1, which makes
+ * Weights come from `learningLive.weights`; a signal with no saved weight counts 1, which makes
  * the composite exactly the plain mean it was before the learning layer.
  *
  * Under ephemeral storage (the replay harness, tests) nothing is saved, so only built-ins
@@ -33,7 +33,10 @@ function savedLearned(): SavedLearned[] {
   try { return readValue<{ active?: SavedLearned[] }>('learningLive')?.active ?? []; } catch { return []; /* no storage: none */ }
 }
 function savedWeights(): Record<string, number> | undefined {
-  try { return readValue<Record<string, number>>('learningWeights'); } catch { return undefined; }
+  try {
+    // Older data folders kept the weights in their own `learningWeights` value too.
+    return readValue<{ weights?: Record<string, number> }>('learningLive')?.weights ?? readValue<Record<string, number>>('learningWeights');
+  } catch { return undefined; }
 }
 
 /** A copy of what the live engine reads right now (saved weights and promoted signals). */

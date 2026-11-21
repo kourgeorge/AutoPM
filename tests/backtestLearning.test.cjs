@@ -40,7 +40,6 @@ function saveLearning() {
   // Built-ins weigh 0, the learned "always +1" signal (centred to +1) weighs 1: the "on" composite is exactly +1.
   const weights = Object.fromEntries(registry.BUILT_IN_SIGNALS.map(s => [s.name, 0]));
   weights['Learned: Always Up'] = 1;
-  storage.saveValue('learningWeights', weights);
   storage.saveValue('learningLive', { at: '2026-02-10T00:00:00Z', weights, active: [LEARNED] });
   storage.appendRecord('learning-runs', 'run-1', '2026-02-10T00:00:00Z', { id: 'run-1', type: 'run', at: '2026-02-10T00:00:00Z',
     tradingDay: '2026-02-10', weightsBefore: {}, weightsAfter: weights, active: [LEARNED], signals: [], changes: [] });
@@ -56,7 +55,7 @@ test('explicit setup matches the live composite and ignores the live files', () 
     assert.equal(registry.compositeWith('trend', window, base, registry.LEARNING_OFF), plain, 'off ignores the saved weights');
     assert.equal(registry.compositeWith('trend', window, base, registry.liveSignalSetup()), 1);
     assert.equal(signalTally(computeSignals(window, base)).composite, 1, 'live behaviour unchanged: still reads the saved set');
-  } finally { storage.deleteValue('learningWeights'); storage.deleteValue('learningLive'); }
+  } finally { storage.deleteValue('learningLive'); }
 });
 
 test('backtest: learning off ignores saved weights; report shows on vs off, weights and the in-sample cut', async () => {
@@ -89,6 +88,6 @@ test('backtest: learning off ignores saved weights; report shows on vs off, weig
     assert.match(md, /Off, after 2026-02-10/);
   } finally {
     barCache.getHistoricalBars = original;
-    storage.deleteValue('learningWeights'); storage.deleteValue('learningLive');
+    storage.deleteValue('learningLive');
   }
 });
