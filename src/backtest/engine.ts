@@ -191,9 +191,41 @@ export async function runBacktest(config: BacktestConfig): Promise<BacktestResul
     return value;
   }
 
+  /** Records the closed trade. Cash and the open-position map are left to the caller. */
+  function closeTrade(pos: SimPosition, exitPrice: number, exitAt: string, reason: SimulatedTrade['exitReason']): void {
+    trades.push({
+      symbol: pos.symbol,
+      entryAt: pos.entryAt,
+      exitAt,
+      entryPrice: pos.entryPrice,
+      exitPrice,
+      qty: pos.qty,
+      intendedStop: pos.stop,
+      atrAtEntry: pos.atrAtEntry,
+      grossPnL: (exitPrice - pos.entryPrice) * pos.qty,
+      returnPct: ((exitPrice - pos.entryPrice) / pos.entryPrice) * 100,
+      holdingDays: Math.round((Date.parse(exitAt) - Date.parse(pos.entryAt)) / 86_400_000),
+      exitReason: reason,
+    });
+  }
+
   for (let i = 0; i < calendar.length - 1; i++) {
     const t = calendar[i];
     const t1 = calendar[i + 1];
+
+    /**
+     * This symbol's bars up to and including day t, or null when it has no bar on day t.
+     * `t1Idx` is undefined when it has no bar on day t+1 (nothing to fill at).
+     */
+    const dayWindow = (symbol: string): { bars: Bar[]; window: Bar[]; t1Idx: number | undefined } | null => {
+      const idxMap = dateIndexBySymbol.get(symbol);
+      const bars = barsBySymbol.get(symbol);
+      if (!idxMap || !bars) return null;
+      const tIdx = idxMap.get(t);
+      if (tIdx == null) return null;
+      return { bars, window: bars.slice(0, tIdx + 1), t1Idx: idxMap.get(t1) };
+    };
+
     let equityNow = cash;
     for (const pos of open.values()) equityNow += pos.qty * (lastKnownPrice.get(pos.symbol) ?? pos.entryPrice);
 
@@ -230,21 +262,7 @@ export async function runBacktest(config: BacktestConfig): Promise<BacktestResul
       if (stopBreached || tpHit) {
         const fillBar = bars[t1Idx];
         const exitPrice = fillBar.o * (1 - slippagePct);
-        const grossPnL = (exitPrice - pos.entryPrice) * pos.qty;
-        trades.push({
-          symbol,
-          entryAt: pos.entryAt,
-          exitAt: dateOf(fillBar),
-          entryPrice: pos.entryPrice,
-          exitPrice,
-          qty: pos.qty,
-          intendedStop: pos.stop,
-          atrAtEntry: pos.atrAtEntry,
-          grossPnL,
-          returnPct: ((exitPrice - pos.entryPrice) / pos.entryPrice) * 100,
-          holdingDays: Math.round((Date.parse(dateOf(fillBar)) - Date.parse(pos.entryAt)) / 86_400_000),
-          exitReason: tpHit && !stopBreached ? 'take_profit' : 'stop',
-        });
+        closeTrade(pos, exitPrice, dateOf(fillBar), tpHit && !stopBreached ? 'take_profit' : 'stop');
         cash += pos.qty * exitPrice;
         open.delete(symbol);
         lastKnownPrice.set(symbol, exitPrice);
@@ -258,30 +276,24 @@ export async function runBacktest(config: BacktestConfig): Promise<BacktestResul
     if (ai) {
       const positionInputs: OpenPositionInput[] = [];
       for (const pos of open.values()) {
-        const idxMap = dateIndexBySymbol.get(pos.symbol)!;
-        const bars = barsBySymbol.get(pos.symbol)!;
-        const tIdx = idxMap.get(t);
-        if (tIdx == null) continue;
+        const day = dayWindow(pos.symbol);
+        if (!day) continue;
         positionInputs.push({
           symbol: pos.symbol,
           entryPrice: pos.entryPrice,
           entryAt: pos.entryAt,
           stop: pos.stop,
           takeProfit: pos.takeProfit,
-          windowBars: bars.slice(0, tIdx + 1),
+          windowBars: day.window,
         });
       }
 
       const candidateInputs: CandidateInput[] = [];
       for (const symbol of symbols) {
         if (open.has(symbol)) continue;
-        const idxMap = dateIndexBySymbol.get(symbol);
-        const bars = barsBySymbol.get(symbol);
-        if (!idxMap || !bars) continue;
-        const tIdx = idxMap.get(t);
-        const t1Idx = idxMap.get(t1);
-        if (tIdx == null || t1Idx == null) continue;
-        const window = bars.slice(0, tIdx + 1);
+        const day = dayWindow(symbol);
+        if (day?.t1Idx == null) continue;
+        const { window } = day;
         // Bypass the fixed compositeMin gate — the AI decides entries — but keep the
         // data-sufficiency half of entrySignalVeto ('signals_unavailable').
         const veto = entrySignalVeto(symbol, fresh(window, t), policy, -Infinity);
@@ -318,20 +330,7 @@ export async function runBacktest(config: BacktestConfig): Promise<BacktestResul
         if (t1Idx == null) continue;
         const fillBar = bars[t1Idx];
         const exitPrice = fillBar.o * (1 - slippagePct);
-        trades.push({
-          symbol: decision.symbol,
-          entryAt: pos.entryAt,
-          exitAt: dateOf(fillBar),
-          entryPrice: pos.entryPrice,
-          exitPrice,
-          qty: pos.qty,
-          intendedStop: pos.stop,
-          atrAtEntry: pos.atrAtEntry,
-          grossPnL: (exitPrice - pos.entryPrice) * pos.qty,
-          returnPct: ((exitPrice - pos.entryPrice) / pos.entryPrice) * 100,
-          holdingDays: Math.round((Date.parse(dateOf(fillBar)) - Date.parse(pos.entryAt)) / 86_400_000),
-          exitReason: 'ai_exit',
-        });
+        closeTrade(pos, exitPrice, dateOf(fillBar), 'ai_exit');
         cash += pos.qty * exitPrice;
         open.delete(decision.symbol);
         lastKnownPrice.set(decision.symbol, exitPrice);
@@ -352,13 +351,9 @@ export async function runBacktest(config: BacktestConfig): Promise<BacktestResul
       // Only symbols the AI marked 'enter' become candidates — no compositeMin gate here.
       for (const decision of aiDecisionsBySymbol!.values()) {
         if (decision.action !== 'enter' || open.has(decision.symbol)) continue;
-        const idxMap = dateIndexBySymbol.get(decision.symbol);
-        const bars = barsBySymbol.get(decision.symbol);
-        if (!idxMap || !bars) continue;
-        const tIdx = idxMap.get(t);
-        const t1Idx = idxMap.get(t1);
-        if (tIdx == null || t1Idx == null) continue;
-        const window = bars.slice(0, tIdx + 1);
+        const day = dayWindow(decision.symbol);
+        if (day?.t1Idx == null) continue;
+        const { window } = day;
         const price = window[window.length - 1].c;
         // Sanity bounds, checked against what the AI actually saw (day t's close): stop must sit
         // strictly between zero and price, and any target must sit above it. A decision that
@@ -379,14 +374,9 @@ export async function runBacktest(config: BacktestConfig): Promise<BacktestResul
     } else if (!config.signalSet || config.signalSet === 'trend') {
       for (const symbol of symbols) {
         if (open.has(symbol)) continue;
-        const idxMap = dateIndexBySymbol.get(symbol);
-        const bars = barsBySymbol.get(symbol);
-        if (!idxMap || !bars) continue;
-        const tIdx = idxMap.get(t);
-        const t1Idx = idxMap.get(t1);
-        if (tIdx == null || t1Idx == null) continue;
-
-        const window = bars.slice(0, tIdx + 1);
+        const day = dayWindow(symbol);
+        if (day?.t1Idx == null) continue;
+        const { window } = day;
         // Data checks only here; the composite gate is applied below with this run's setup, so
         // the live learned weights never leak into a run that was given its own.
         const veto = entrySignalVeto(symbol, fresh(window, t), policy, -Infinity);
@@ -412,14 +402,9 @@ export async function runBacktest(config: BacktestConfig): Promise<BacktestResul
       const eligible: Array<{ symbol: string; window: Bar[]; price: number; atrVal: number }> = [];
       for (const symbol of symbols) {
         if (open.has(symbol)) continue;
-        const idxMap = dateIndexBySymbol.get(symbol);
-        const bars = barsBySymbol.get(symbol);
-        if (!idxMap || !bars) continue;
-        const tIdx = idxMap.get(t);
-        const t1Idx = idxMap.get(t1);
-        if (tIdx == null || t1Idx == null) continue;
-
-        const window = bars.slice(0, tIdx + 1);
+        const day = dayWindow(symbol);
+        if (day?.t1Idx == null) continue;
+        const { window } = day;
         const veto = entrySignalVeto(symbol, fresh(window, t), policy, -Infinity);
         if (veto) continue;
 
@@ -513,21 +498,8 @@ export async function runBacktest(config: BacktestConfig): Promise<BacktestResul
   // Anything still open at the end of the data closes at its last known price.
   for (const [symbol, pos] of open) {
     const exitPrice = lastKnownPrice.get(symbol) ?? pos.entryPrice;
-    const lastDate = calendar[calendar.length - 1];
-    trades.push({
-      symbol,
-      entryAt: pos.entryAt,
-      exitAt: lastDate,
-      entryPrice: pos.entryPrice,
-      exitPrice,
-      qty: pos.qty,
-      intendedStop: pos.stop,
-      atrAtEntry: pos.atrAtEntry,
-      grossPnL: (exitPrice - pos.entryPrice) * pos.qty,
-      returnPct: ((exitPrice - pos.entryPrice) / pos.entryPrice) * 100,
-      holdingDays: Math.round((Date.parse(lastDate) - Date.parse(pos.entryAt)) / 86_400_000),
-      exitReason: 'end_of_data',
-    });
+    // Recorded only: cash is not touched, the final equity already counts this position.
+    closeTrade(pos, exitPrice, calendar[calendar.length - 1], 'end_of_data');
   }
   if (open.size > 0) {
     caveats.push(`${open.size} position(s) still open at the end of the data range were marked closed at their last known price — not a real exit.`);

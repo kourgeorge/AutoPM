@@ -241,6 +241,57 @@ test('historical simulation shares risk sizing and discloses unsupported targetl
   } finally { source.getHistoricalBars = original; }
 });
 
+test('historical simulation: trades are pinned for every exit mode (stop, take-profit, trailing, AI exit, end of data)', async () => {
+  const source = require('../src/backtest/barCache');
+  const original = source.getHistoricalBars;
+  const { runBacktest } = require('../src/backtest/engine');
+  // Rise, sharp drop, rise again, slow fade: every exit reason shows up somewhere below.
+  const history = bars(Array.from({ length: 90 }, (_, i) => i < 40 ? 0.01 : i < 50 ? -0.03 : i < 70 ? 0.015 : -0.004));
+  const p = policy();
+  p.strategy = { ...p.strategy, watchlist: ['AAPL'], compositeMin: -1 };
+  const config = { policy: p, exitMode: 'stop_only', start: '2026-01-01', end: '2026-04-30',
+    slippagePct: 0.001, initialEquity: 100000, takeProfitRMult: 2 };
+  // A fake model: enter on every 6th day (stop 1, no target), exit three days later.
+  let calls = 0;
+  const provider = { chat: async () => {
+    calls++;
+    const decisions = calls % 6 === 1 ? [{ symbol: 'AAPL', action: 'enter', stopLoss: 1, reason: 'test entry' }]
+      : calls % 6 === 4 ? [{ symbol: 'AAPL', action: 'exit', reason: 'test exit' }] : [];
+    return { content: [{ type: 'tool_use', id: 't' + calls, name: 'submit_decisions', input: { decisions } }] };
+  } };
+  const expected = {
+    stop_only: [
+      {symbol: 'AAPL', entryAt: '2026-02-20', exitAt: '2026-04-01', entryPrice: 109.90219628456242, exitPrice: 137.03154963052202, qty: 67, intendedStop: 106.0346643430147, atrAtEntry: 3.5766904474007704, grossPnL: 1817.6666741792933, returnPct: 24.684996536115964, holdingDays: 40, exitReason: 'end_of_data'},
+    ],
+    stop_takeprofit: [
+      {symbol: 'AAPL', entryAt: '2026-02-20', exitAt: '2026-03-03', entryPrice: 109.90219628456242, exitPrice: 129.20051564041256, qty: 67, intendedStop: 106.0346643430147, atrAtEntry: 3.5766904474007704, grossPnL: 1292.9873968419593, returnPct: 17.559539307005558, holdingDays: 11, exitReason: 'take_profit'},
+      {symbol: 'AAPL', entryAt: '2026-03-13', exitAt: '2026-03-23', entryPrice: 147.4302340035227, exitPrice: 141.35505692863484, qty: 68, intendedStop: 141.62931416925915, atrAtEntry: 3.122567339301283, grossPnL: -413.11204109237553, returnPct: -4.120713173895331, holdingDays: 10, exitReason: 'stop'},
+      {symbol: 'AAPL', entryAt: '2026-03-23', exitAt: '2026-03-31', entryPrice: 141.63805003559906, exitPrice: 136.8945180808915, qty: 70, intendedStop: 136.9947836930127, atrAtEntry: 2.535014520018217, grossPnL: -332.04723682953045, returnPct: -3.3490520051040993, holdingDays: 8, exitReason: 'stop'},
+      {symbol: 'AAPL', entryAt: '2026-03-31', exitAt: '2026-04-01', entryPrice: 137.16858118015253, exitPrice: 137.03154963052202, qty: 73, intendedStop: 132.99042705563235, atrAtEntry: 2.295725041722988, grossPnL: -10.003303123026996, returnPct: -0.0999000999000888, holdingDays: 1, exitReason: 'end_of_data'},
+    ],
+    stop_trailing: [
+      {symbol: 'AAPL', entryAt: '2026-02-20', exitAt: '2026-03-20', entryPrice: 109.90219628456242, exitPrice: 143.06497871033943, qty: 67, intendedStop: 143.53, atrAtEntry: 3.5766904474007704, grossPnL: 2221.9064225270595, returnPct: 30.174813194734373, holdingDays: 28, exitReason: 'stop'},
+      {symbol: 'AAPL', entryAt: '2026-03-20', exitAt: '2026-03-27', entryPrice: 143.35139508413388, exitPrice: 139.10690995253418, qty: 71, intendedStop: 139.35, atrAtEntry: 2.668220228916699, grossPnL: -301.35844434357887, returnPct: -2.960895587453883, holdingDays: 7, exitReason: 'stop'},
+      {symbol: 'AAPL', entryAt: '2026-03-27', exitAt: '2026-04-01', entryPrice: 139.38540226475146, exitPrice: 137.03154963052202, qty: 72, intendedStop: 135.5, atrAtEntry: 2.3977652464140013, grossPnL: -169.4773896645197, returnPct: -1.6887368375624334, holdingDays: 5, exitReason: 'end_of_data'},
+    ],
+    ai: [
+      {symbol: 'AAPL', entryAt: '2026-02-13', exitAt: '2026-02-16', entryPrice: 136.02045760554887, exitPrice: 123.89416274238248, qty: 3, intendedStop: 1, atrAtEntry: 2.7392873850408135, grossPnL: -36.37888458949918, returnPct: -8.915052247752259, holdingDays: 3, exitReason: 'ai_exit'},
+      {symbol: 'AAPL', entryAt: '2026-02-19', exitAt: '2026-02-22', entryPrice: 113.30123328305405, exitPrice: 112.99776840868735, qty: 4, intendedStop: 1, atrAtEntry: 3.5056157746683563, grossPnL: -1.2138594974667853, returnPct: -0.2678389860140068, holdingDays: 3, exitReason: 'ai_exit'},
+      {symbol: 'AAPL', entryAt: '2026-03-15', exitAt: '2026-03-18', entryPrice: 146.2531510152386, exitPrice: 144.21640246764105, qty: 3, intendedStop: 1, atrAtEntry: 2.9679279609281473, grossPnL: -6.11024564279262, returnPct: -1.3926185750249747, holdingDays: 3, exitReason: 'ai_exit'},
+      {symbol: 'AAPL', entryAt: '2026-03-21', exitAt: '2026-03-24', entryPrice: 142.77798950379736, exitPrice: 140.7896367009203, qty: 3, intendedStop: 1, atrAtEntry: 2.6204902125655063, grossPnL: -5.965058408631137, returnPct: -1.3926185750249431, holdingDays: 3, exitReason: 'ai_exit'},
+      {symbol: 'AAPL', entryAt: '2026-03-27', exitAt: '2026-03-30', entryPrice: 139.38540226475146, exitPrice: 137.44429526193926, qty: 3, intendedStop: 1, atrAtEntry: 2.3977652464140013, grossPnL: -5.823321008436608, returnPct: -1.3926185750249689, holdingDays: 3, exitReason: 'ai_exit'},
+    ],
+  };
+  try {
+    source.getHistoricalBars = async () => history;
+    for (const mode of ['stop_only', 'stop_takeprofit', 'stop_trailing']) {
+      assert.deepEqual((await runBacktest({ ...config, exitMode: mode })).trades, expected[mode], mode);
+    }
+    const ai = await runBacktest({ ...config, ai: { aiConfig: { model: 'pinned-fake', maxTokensPerTurn: 1000 }, provider } });
+    assert.deepEqual(ai.trades, expected.ai, 'ai');
+  } finally { source.getHistoricalBars = original; }
+});
+
 test('live planning and execution enforce the same risk constraints and record the action assessment', async () => {
   const orders = require('../src/strategy/orderManager'), riskData = require('../src/strategy/riskData');
   const prices = require('../src/collect/priceSource'), source = require('../src/collect/barSource');
