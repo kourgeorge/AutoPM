@@ -352,3 +352,16 @@ test('a learned signal is centred with its learning-period median before it ente
   assert.ok(composite(0.5, [centred]) > composite(0.5, []));
   storage.deleteValue('learningLive'); storage.deleteValue('learningWeights');
 });
+
+test('period stats for a fixed set of days: mean, overlap-corrected t, hit rate, spread, market split', () => {
+  const day = (date, up, ic, spread) => ({ date, daily: false, up, ic, spread });
+  const rows = [day('a', true, 0.12, 0.011), day('b', false, -0.05, -0.004), day('c', true, 0.2, 0.0237), day('d', null, 0.03, 0.002)];
+  assert.deepEqual(evaluate.stats(rows),
+    { days: 4, meanIC: 0.075, tStat: 1.383, hitRate: 0.75, spreadPct: 0.818, upMarketIC: 0.16, downMarketIC: -0.05 });
+  assert.equal(evaluate.stats(rows, 5).tStat, 0.618);
+  assert.deepEqual(evaluate.stats([]),
+    { days: 0, meanIC: null, tStat: null, hitRate: null, spreadPct: null, upMarketIC: null, downMarketIC: null });
+  // One day, or days that all agree, have no spread to divide by: no t.
+  assert.equal(evaluate.stats(rows.slice(0, 1)).tStat, null);
+  assert.equal(evaluate.stats([day('a', true, 0.1, 0), day('b', true, 0.1, 0)]).tStat, null);
+});

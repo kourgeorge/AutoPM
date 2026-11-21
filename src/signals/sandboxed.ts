@@ -17,6 +17,7 @@
 import { compileSignal, windowAt, type CompiledSignal, type BarArrays } from '../learning/sandbox';
 import { readValue } from '../core/storage';
 import { logger } from '../core/logger';
+import { median } from '../review/metrics';
 import { Signal, type SignalContext, type Reading, type NoReading, type SignalFamily } from './signal';
 
 /** Learned signals carry this prefix so nobody mistakes one for a built-in. */
@@ -42,11 +43,7 @@ export function centreScore(raw: number, scale: ScoreScale): number {
   return Math.max(-1, Math.min(1, (raw - scale.median) / width));
 }
 
-export function median(xs: number[]): number | null {
-  if (!xs.length) return null;
-  const s = [...xs].sort((a, b) => a - b), m = s.length >> 1;
-  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
-}
+export { median };
 
 function savedScale(id: string): ScoreScale | null {
   let active: { id: string; scale?: ScoreScale }[] = [];
