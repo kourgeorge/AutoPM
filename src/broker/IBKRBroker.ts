@@ -2,7 +2,7 @@ import { assertExecutionOwner } from '../core/runtime';
 import { IBApiNext, type OpenOrder as IbOrder } from '@stoqey/ib';
 import { firstValueFrom } from 'rxjs';
 import { config } from '../core/config';
-import { etNow } from '../core/time';
+import { marketSession as clockMarketSession } from '../core/time';
 import type { IBroker, ExecutionOrder, Position, AccountInfo, OrderRequest, OpenOrder, Fill, OcoRequest } from './IBroker';
 import { BrokerRejection, type BrokerAttempt } from './errors';
 import { logger } from '../core/logger';
@@ -657,10 +657,7 @@ export class IBKRBroker implements IBroker {
 }
 
 /** Clock-only hours: no holidays, no early closes. The fallback when the calendar is unreachable. */
-function clockSession(): VenueSession {
-  const { day, hours, minutes } = etNow();
-  if (day === 0 || day === 6) return 'closed';
-  const etMin = hours * 60 + minutes;
-  if (etMin >= 9 * 60 + 30 && etMin < 16 * 60) return 'regular';
-  return etMin >= 4 * 60 && etMin < 20 * 60 ? 'extended' : 'closed';
+export function clockSession(now: Date = new Date()): VenueSession {
+  const s = clockMarketSession(now);
+  return s === 'open' ? 'regular' : s === 'closed' ? 'closed' : 'extended';
 }
