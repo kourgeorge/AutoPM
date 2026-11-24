@@ -18,7 +18,7 @@ import {
 // Only the reporting predicate remains here. The rules that *refuse* an order moved below
 // the decision maker, into `enterPosition`, where a second caller cannot skip them.
 import { dailyLossStatus } from '../strategy/riskManager';
-import { etNow } from '../core/time';
+import { etNow, OPEN_MIN, CLOSE_MIN } from '../core/time';
 import { ackEvent, getPendingEvents, type AckDisposition } from '../features/eventBus';
 import { automationLevel } from '../core/automation';
 import { createOrder, pendingOrders, listOrders } from '../core/orders';
@@ -531,8 +531,8 @@ export async function getMarketStatusSnapshot(): Promise<MarketStatusSnapshot> {
   const { day, hours, minutes, timeStr } = etNow();
   const isWeekend = day === 0 || day === 6;
   const etMinutes = hours * 60 + minutes;
-  const marketOpen = 9 * 60 + 30;
-  const marketClose = 16 * 60;
+  const marketOpen = OPEN_MIN;
+  const marketClose = CLOSE_MIN;
 
   let minutesUntilChange: number | null = null;
   let changeLabel = 'next trading day';

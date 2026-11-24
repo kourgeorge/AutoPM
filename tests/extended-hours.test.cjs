@@ -256,3 +256,21 @@ test('the entry gate, the entry detector, the ticker page and entry planning sha
     scanMod.watchlistScan = kept.scan; riskData.collectRiskInputs = kept.inputs; riskBudget.assessEntryRisk = kept.assess;
   }
 });
+
+test('IBKR clock fallback and marketSession agree on the session boundaries', () => {
+  const { clockSession } = require('../src/broker/IBKRBroker');
+  const { marketSession } = require('../src/core/time');
+  const asVenue = { closed: 'closed', premarket: 'extended', open: 'regular', afterhours: 'extended' };
+  // 2026-11-24 is a Tuesday and 2026-11-28 a Saturday, both on EST (UTC-5).
+  const cases = [
+    ['2026-11-24T08:59:00Z', 'closed'], ['2026-11-24T09:00:00Z', 'extended'], ['2026-11-24T14:30:00Z', 'regular'],
+    ['2026-11-24T21:00:00Z', 'extended'], ['2026-11-25T01:00:00Z', 'closed'],
+    ['2026-11-28T08:59:00Z', 'closed'], ['2026-11-28T09:00:00Z', 'closed'], ['2026-11-28T14:30:00Z', 'closed'],
+    ['2026-11-28T21:00:00Z', 'closed'], ['2026-11-29T01:00:00Z', 'closed'],
+  ];
+  for (const [iso, expected] of cases) {
+    const now = new Date(iso);
+    assert.equal(clockSession(now), expected, iso);
+    assert.equal(asVenue[marketSession(now)], clockSession(now), iso);
+  }
+});

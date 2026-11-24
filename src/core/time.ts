@@ -64,6 +64,12 @@ export function etDateOf(ms: number): string | null {
 
 export type MarketSession = 'closed' | 'premarket' | 'open' | 'afterhours';
 
+/** Session boundaries in ET minutes after midnight on a weekday (holidays and half days not known here). */
+export const PRE_OPEN_MIN = 240;     // 04:00 — premarket starts
+export const OPEN_MIN = 570;         // 09:30 — regular session opens
+export const CLOSE_MIN = 960;        // 16:00 — regular session closes
+export const POST_CLOSE_MIN = 1200;  // 20:00 — after-hours ends
+
 /**
  * Which trading session an instant falls in, from the clock alone.
  *
@@ -82,9 +88,9 @@ export function marketSession(now: Date = new Date()): MarketSession {
   if (day === 0 || day === 6) return 'closed';
 
   const etMinutes = hours * 60 + minutes;
-  if (etMinutes < 240) return 'closed';       // before 04:00
-  if (etMinutes < 570) return 'premarket';    // 04:00–09:29
-  if (etMinutes < 960) return 'open';         // 09:30–15:59
-  if (etMinutes < 1200) return 'afterhours';  // 16:00–19:59
+  if (etMinutes < PRE_OPEN_MIN) return 'closed';       // before 04:00
+  if (etMinutes < OPEN_MIN) return 'premarket';        // 04:00–09:29
+  if (etMinutes < CLOSE_MIN) return 'open';            // 09:30–15:59
+  if (etMinutes < POST_CLOSE_MIN) return 'afterhours'; // 16:00–19:59
   return 'closed';                            // 20:00 onward
 }
