@@ -20,16 +20,13 @@ import fs from 'fs';
 import type { Policy } from '../policy/types';
 import { getPolicy } from '../policy/load';
 import { ensureDataDir } from '../core/paths';
-import { runBacktest, type ExitMode } from '../backtest/engine';
+import { BACKTEST_DEFAULTS, runBacktest, type ExitMode } from '../backtest/engine';
 import { scorecard } from '../backtest/metrics';
 import { benchmarkStats } from '../backtest/benchmarkStats';
-import { renderSweepReport, type SweepPoint } from '../backtest/report';
+import { measuredLiveSlippage, renderSweepReport, type SweepPoint } from '../backtest/report';
 
-const START = '2016-01-01';
+const { start: START, slippagePct: SLIPPAGE_PCT, initialEquity: INITIAL_EQUITY, takeProfitRMult: TAKE_PROFIT_R_MULT } = BACKTEST_DEFAULTS;
 const HOLDOUT_YEARS = 2;
-const SLIPPAGE_PCT = 0.0005;
-const INITIAL_EQUITY = 100_000;
-const TAKE_PROFIT_R_MULT = 2;
 const OUT_DIR = newJobDirectory('backtestSweep');
 
 const EXIT_MODES: ExitMode[] = ['stop_only', 'stop_trailing', 'stop_takeprofit'];
@@ -96,18 +93,18 @@ async function main() {
       positionSizePct: g.positionSizePct,
       train: {
         scorecard: scorecard(trainResult.trades),
-        benchmark: await benchmarkStats(trainResult.equityCurve, START, trainEnd),
+        benchmark: await benchmarkStats(trainResult.equityCurve, START, trainEnd, SLIPPAGE_PCT),
       },
       holdout: {
         scorecard: scorecard(holdoutResult.trades),
-        benchmark: await benchmarkStats(holdoutResult.equityCurve, holdoutStart, end),
+        benchmark: await benchmarkStats(holdoutResult.equityCurve, holdoutStart, end, SLIPPAGE_PCT),
       },
     });
 
     console.log(`  [${i + 1}/${grid.length}] ${g.exitMode} compositeMin=${g.compositeMin} stopAtrMult=${g.stopLossAtrMult} sizePct=${g.positionSizePct} — train ${trainResult.trades.length} trades, holdout ${holdoutResult.trades.length} trades`);
   }
 
-  const report = renderSweepReport(points);
+  const report = renderSweepReport(points, SLIPPAGE_PCT, measuredLiveSlippage());
   ensureDataDir(OUT_DIR);
   const outFile = path.join(OUT_DIR, 'backtest-sweep.md');
   fs.writeFileSync(outFile, report, 'utf8');
