@@ -14,16 +14,13 @@ import fs from 'fs';
 import type { Policy } from '../policy/types';
 import { getPolicy } from '../policy/load';
 import { ensureDataDir } from '../core/paths';
-import { runBacktest, type SignalSet } from '../backtest/engine';
+import { BACKTEST_DEFAULTS, runBacktest, type SignalSet } from '../backtest/engine';
 import { scorecard } from '../backtest/metrics';
 import { benchmarkStats } from '../backtest/benchmarkStats';
-import { renderSignalFamilyReport, type SignalFamilyPoint } from '../backtest/report';
+import { measuredLiveSlippage, renderSignalFamilyReport, type SignalFamilyPoint } from '../backtest/report';
 
-const START = '2016-01-01';
+const { start: START, slippagePct: SLIPPAGE_PCT, initialEquity: INITIAL_EQUITY, takeProfitRMult: TAKE_PROFIT_R_MULT } = BACKTEST_DEFAULTS;
 const HOLDOUT_YEARS = 2;
-const SLIPPAGE_PCT = 0.0005;
-const INITIAL_EQUITY = 100_000;
-const TAKE_PROFIT_R_MULT = 2;
 const OUT_DIR = newJobDirectory('backtestSignalFamilies');
 
 const SIGNAL_SETS: SignalSet[] = ['trend', 'meanReversion', 'crossSectional', 'blend'];
@@ -80,18 +77,18 @@ async function main() {
       compositeMin: g.compositeMin,
       train: {
         scorecard: scorecard(trainResult.trades),
-        benchmark: await benchmarkStats(trainResult.equityCurve, START, trainEnd),
+        benchmark: await benchmarkStats(trainResult.equityCurve, START, trainEnd, SLIPPAGE_PCT),
       },
       holdout: {
         scorecard: scorecard(holdoutResult.trades),
-        benchmark: await benchmarkStats(holdoutResult.equityCurve, holdoutStart, end),
+        benchmark: await benchmarkStats(holdoutResult.equityCurve, holdoutStart, end, SLIPPAGE_PCT),
       },
     });
 
     console.log(`  [${i + 1}/${grid.length}] ${g.signalSet} compositeMin=${g.compositeMin} — train ${trainResult.trades.length} trades, holdout ${holdoutResult.trades.length} trades`);
   }
 
-  const report = renderSignalFamilyReport(points);
+  const report = renderSignalFamilyReport(points, SLIPPAGE_PCT, measuredLiveSlippage());
   ensureDataDir(OUT_DIR);
   const outFile = path.join(OUT_DIR, 'backtest-signal-families.md');
   fs.writeFileSync(outFile, report, 'utf8');

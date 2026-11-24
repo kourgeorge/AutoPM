@@ -22,17 +22,14 @@ import path from 'path';
 import fs from 'fs';
 import { getPolicy } from '../policy/load';
 import { ensureDataDir } from '../core/paths';
-import { runBacktest } from '../backtest/engine';
+import { BACKTEST_DEFAULTS, runBacktest } from '../backtest/engine';
 import { scorecard } from '../backtest/metrics';
 import { benchmarkStats } from '../backtest/benchmarkStats';
-import { renderBaselineReport } from '../backtest/report';
+import { measuredLiveSlippage, renderBaselineReport } from '../backtest/report';
 import { LEARNING_OFF, liveSignalSetup } from '../signals/registry';
 import { isLearningOff, renderLearningComparison, tunedThrough } from '../backtest/learningCompare';
 
-const START = '2016-01-01';
-const SLIPPAGE_PCT = 0.0005;
-const INITIAL_EQUITY = 100_000;
-const TAKE_PROFIT_R_MULT = 2;
+const { start: START, slippagePct: SLIPPAGE_PCT, initialEquity: INITIAL_EQUITY, takeProfitRMult: TAKE_PROFIT_R_MULT } = BACKTEST_DEFAULTS;
 const OUT_DIR = newJobDirectory('backtest');
 
 async function main() {
@@ -55,12 +52,14 @@ async function main() {
   const onResult = isLearningOff(onSetup) ? null : await runBacktest({ ...base, learning: onSetup });
 
   const sc = scorecard(result.trades);
-  const bm = await benchmarkStats(result.equityCurve, START, end);
+  const bm = await benchmarkStats(result.equityCurve, START, end, SLIPPAGE_PCT);
   const report = renderBaselineReport(
     { policy, exitMode: 'stop_only', start: START, end, slippagePct: SLIPPAGE_PCT, initialEquity: INITIAL_EQUITY, takeProfitRMult: TAKE_PROFIT_R_MULT },
     sc,
     bm,
     result.caveats,
+    undefined,
+    measuredLiveSlippage(),
   ) + '\n' + renderLearningComparison({
     start: START, end, initialEquity: INITIAL_EQUITY, off: result, on: onResult, onSetup, tunedThrough: tunedThrough(onSetup),
   });
