@@ -94,3 +94,84 @@ export function marketSession(now: Date = new Date()): MarketSession {
   if (etMinutes < POST_CLOSE_MIN) return 'afterhours'; // 16:00–19:59
   return 'closed';                            // 20:00 onward
 }
+
+const hhmm = (min: number) => `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`;
+
+/** "6h 10m", "45m" — a plain countdown for the trader's status line. */
+export function formatCountdown(minutes: number): string {
+  const m = Math.max(0, Math.round(minutes));
+  return m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m}m`;
+}
+
+export interface NextTradingStart {
+  /** ET date of the next 04:00 extended-hours start, "YYYY-MM-DD". */
+  date: string;
+  /** Short weekday name of that date, e.g. "Tue". */
+  weekday: string;
+  /** Minutes from `now` until 04:00 ET on `date`. */
+  minutesUntil: number;
+}
+
+/**
+ * When trading next starts, from the clock: 04:00 ET today if it is a weekday before 04:00,
+ * else 04:00 ET on the next weekday. The clock does not know holidays; callers say so.
+ */
+export function nextTradingStart(now: Date = new Date()): NextTradingStart {
+  const { day, hours, minutes, date } = etNow(now);
+  const beforeStart = hours * 60 + minutes < PRE_OPEN_MIN;
+  const days = day >= 1 && day <= 5 && beforeStart ? 0 : day === 5 ? 3 : day === 6 ? 2 : 1;
+  const [y, m, d] = date.split('-').map(Number);
+  const noon = new Date(Date.UTC(y, m - 1, d + days, 12));
+  const next = noon.toISOString().slice(0, 10);
+  const weekday = noon.toLocaleDateString('en-US', { weekday: 'short', timeZone: 'UTC' });
+  // 04:00 ET is 09:00 UTC in winter (EST) and 08:00 UTC in summer (EDT).
+  let start = Date.UTC(y, m - 1, d + days, 9);
+  if (etNow(new Date(start)).hours !== 4) start -= 3_600_000;
+  return { date: next, weekday, minutesUntil: Math.round((start - now.getTime()) / 60_000) };
+}
+
+/**
+ * The closed-market "trading opens" text, shared by the order refusal and the trader's
+ * status line so both name the same 04:00 start.
+ */
+export function nextOpenLabel(now: Date = new Date()): string {
+  const { date, weekday } = nextTradingStart(now);
+  return `${weekday} ${date} ${hhmm(PRE_OPEN_MIN)} ET (regular hours ${hhmm(OPEN_MIN)} ET; later if that day is a market holiday)`;
+}
+
+export interface MarketCountdown {
+  minutesUntilChange: number | null;
+  changeLabel: string;
+  /** One plain sentence for the trader, e.g. "Extended hours open Tue 2026-11-24 04:00 ET (in 2h 0m); regular open 09:30 ET." */
+  countdownText: string;
+}
+
+/**
+ * What the market clock counts down to. `session` is the broker's answer (it knows holidays);
+ * the times come from the clock. Closed → the next 04:00 start plus the 09:30 regular open;
+ * premarket → the 09:30 regular open; after-hours → the 20:00 close of trading;
+ * regular → the 16:00 close.
+ */
+export function marketCountdown(session: 'regular' | 'extended' | 'closed', now: Date = new Date()): MarketCountdown {
+  const { hours, minutes } = etNow(now);
+  const etMinutes = hours * 60 + minutes;
+  if (session === 'regular') {
+    const left = CLOSE_MIN - etMinutes;
+    return { minutesUntilChange: left, changeLabel: 'market close', countdownText: `Regular close ${hhmm(CLOSE_MIN)} ET (in ${formatCountdown(left)}); extended hours run to ${hhmm(POST_CLOSE_MIN)} ET.` };
+  }
+  if (session === 'extended') {
+    if (etMinutes < OPEN_MIN) {
+      const left = OPEN_MIN - etMinutes;
+      return { minutesUntilChange: left, changeLabel: 'regular open', countdownText: `Premarket; regular open ${hhmm(OPEN_MIN)} ET (in ${formatCountdown(left)}).` };
+    }
+    const left = Math.max(0, POST_CLOSE_MIN - etMinutes);
+    return { minutesUntilChange: left, changeLabel: 'close of trading', countdownText: `After-hours; trading closes ${hhmm(POST_CLOSE_MIN)} ET (in ${formatCountdown(left)}).` };
+  }
+  const next = nextTradingStart(now);
+  const holiday = '; later if that day is a market holiday';
+  return {
+    minutesUntilChange: next.minutesUntil,
+    changeLabel: `extended hours open ${next.weekday} ${next.date} ${hhmm(PRE_OPEN_MIN)} ET (regular open ${hhmm(OPEN_MIN)} ET${holiday})`,
+    countdownText: `Extended hours open ${next.weekday} ${next.date} ${hhmm(PRE_OPEN_MIN)} ET (in ${formatCountdown(next.minutesUntil)}); regular open ${hhmm(OPEN_MIN)} ET${holiday}.`,
+  };
+}

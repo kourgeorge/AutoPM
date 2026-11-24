@@ -18,7 +18,7 @@ import {
 // Only the reporting predicate remains here. The rules that *refuse* an order moved below
 // the decision maker, into `enterPosition`, where a second caller cannot skip them.
 import { dailyLossStatus } from '../strategy/riskManager';
-import { etNow, OPEN_MIN, CLOSE_MIN } from '../core/time';
+import { etNow, marketCountdown } from '../core/time';
 import { ackEvent, getPendingEvents, type AckDisposition } from '../features/eventBus';
 import { automationLevel } from '../core/automation';
 import { createOrder, pendingOrders, listOrders } from '../core/orders';
@@ -519,6 +519,8 @@ export interface MarketStatusSnapshot {
   isWeekend: boolean;
   minutesUntilChange: number | null;
   changeLabel: string;
+  /** One plain sentence: closed names both the 04:00 extended start and the 09:30 regular open. */
+  countdownText?: string;
 }
 
 /**
@@ -528,30 +530,20 @@ export interface MarketStatusSnapshot {
 export async function getMarketStatusSnapshot(): Promise<MarketStatusSnapshot> {
   const session = await broker.marketSession();
   const isOpen = session === 'regular';
-  const { day, hours, minutes, timeStr } = etNow();
+  const now = new Date();
+  const { day, timeStr } = etNow(now);
   const isWeekend = day === 0 || day === 6;
-  const etMinutes = hours * 60 + minutes;
-  const marketOpen = OPEN_MIN;
-  const marketClose = CLOSE_MIN;
-
-  let minutesUntilChange: number | null = null;
-  let changeLabel = 'next trading day';
-  if (isOpen) {
-    minutesUntilChange = marketClose - etMinutes;
-    changeLabel = 'market close';
-  } else if (!isWeekend && etMinutes < marketOpen) {
-    minutesUntilChange = marketOpen - etMinutes;
-    changeLabel = 'market open';
-  }
+  const { minutesUntilChange, changeLabel, countdownText } = marketCountdown(session, now);
 
   return {
     isOpen,
     session,
     etTime: timeStr,
-    utcTime: new Date().toISOString(),
+    utcTime: now.toISOString(),
     isWeekend,
     minutesUntilChange,
     changeLabel,
+    countdownText,
   };
 }
 
