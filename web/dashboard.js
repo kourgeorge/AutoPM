@@ -1389,7 +1389,7 @@ function learningRunSummary(run) {
 async function undoLearningRun(run) {
   if (!confirm('Put the signal weights and AI-written signals back to how this run left them? This is recorded in the history.')) return;
   const out = await api('learning/rollback', { runId: run.id });
-  notice(`Signal weights and AI-written signals put back to the run of ${new Date(run.at).toLocaleString()}.${out.changes?.length ? ' ' + out.changes.join(' ') : ''}`, true);
+  notice(`Signal weights and AI-written signals put back to the run of ${new Date(run.at).toLocaleString()}. Later runs won't push these weights away from neutral for 20 runs, and any AI-written signal taken out of use has to prove itself again on days from now on.${out.changes?.length ? ' ' + out.changes.join(' ') : ''}`, true);
   await loadLearning();
 }
 async function loadLearningRuns() {

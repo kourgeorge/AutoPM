@@ -50,6 +50,11 @@ export interface Candidate {
    * (older records get it on their next run). The live composite centres its score with them.
    */
   scale?: ScoreScale | null;
+  /**
+   * The day an operator rollback sent it from active back to shadow. Its live record then
+   * counts only days after this date: it must earn a fresh shadow trial (see `liveStart`).
+   */
+  vetoedAt?: string;
 }
 export interface LearningReport {
   at: string; tradingDay: string; stocks: number; firstDay: string; lastDay: string; examStart: string;
@@ -88,6 +93,21 @@ export const SHADOW_DECIDE_DAYS = 90, SHADOW_T = 1.4;
 // instead of needing as many bad days as it once had good ones.
 export const ACTIVE_WINDOW_DAYS = 60;
 const PROPOSE_EVERY_DAYS = 7, IDEAS_PER_ROUND = 3;
+// After an operator rollback, the next ROLLBACK_HOLD_RUNS runs may move a built-in weight only
+// toward neutral 1, never away from it. Otherwise the very next run steps straight back toward
+// the target the operator just undid, from the same data.
+export const ROLLBACK_HOLD_RUNS = 20;
+
+/** The first day an AI-written signal's live record may use: after `liveSince`, and after any veto. */
+const liveStart = (c: Candidate): string => c.vetoedAt && c.vetoedAt > c.liveSince ? c.vetoedAt : c.liveSince;
+
+/** How many more runs (this one included) the hold after the newest rollback lasts; 0 when none. */
+export function rollbackHoldLeft(past: LearningRun[]): number {
+  const last = past.map(r => r.type).lastIndexOf('rollback');
+  if (last < 0) return 0;
+  const runsSince = past.slice(last + 1).filter(r => r.type === 'run').length;
+  return Math.max(0, ROLLBACK_HOLD_RUNS - runsSince);
+}
 
 export function learningSettings(): LearningSettings {
   const s = readValue<Partial<LearningSettings>>('learningSettings') ?? {};
@@ -153,12 +173,18 @@ export const learningRuns = (limit?: number): LearningRun[] => readRecords<Learn
 
 /**
  * The drift cap: over the last DRIFT_RUNS runs (this one included) a weight may move at most
- * MAX_DRIFT net from where it stood before the oldest of them. Returns the allowed weight.
+ * MAX_DRIFT net from where it stood before the oldest of them. An operator rollback restarts the
+ * count: the weights it put back are the base, and runs before it no longer count.
+ * Returns the allowed weight.
  */
 export function capDrift(name: string, proposed: number, past: LearningRun[], fallback: number): { weight: number; base: number; clamped: boolean } {
-  const window = past.filter(r => r.type === 'run').slice(-(DRIFT_RUNS - 1));
-  // The oldest run in the window that knew this signal; a signal new to all of them starts from `fallback`.
-  const base = window.find(r => r.weightsBefore?.[name] !== undefined)?.weightsBefore[name] ?? fallback;
+  const lastRollback = past.map(r => r.type).lastIndexOf('rollback');
+  const window = (lastRollback < 0 ? past.filter(r => r.type === 'run') : past.slice(lastRollback)).slice(-(DRIFT_RUNS - 1));
+  // Where a row says the weight stood at its start; a rollback starts from what it put back.
+  const startOf = (r: LearningRun) => r.type === 'rollback' ? r.weightsAfter?.[name] : r.weightsBefore?.[name];
+  // The oldest row in the window that knew this signal; a signal new to all of them starts from `fallback`.
+  const known = window.find(r => startOf(r) !== undefined);
+  const base = known ? startOf(known)! : fallback;
   const weight = round2(clamp(proposed, base - MAX_DRIFT, base + MAX_DRIFT));
   return { weight, base, clamped: Math.abs(weight - proposed) > 1e-9 };
 }
@@ -229,9 +255,9 @@ export async function runLearning(opts: { propose?: boolean; refresh?: boolean; 
     let sc: Scored;
     try { compileSignal(c.code); sc = scoreSignals(u, [new SandboxedSignal(c.id, c.name, c.code, c.idea)], policy); }
     catch (err: any) { changes.push(setStatus(c, c.status === 'testing' ? 'rejected' : 'retired', `its code failed: ${String(err.message).slice(0, 160)}`, at)); saveRecord(KIND, c.id, c); continue; }
-    c.report = report(u, sc, 0, c.liveSince);
+    c.report = report(u, sc, 0, liveStart(c));
     if (etfU) {
-      try { c.report.etfOnly = report(etfU, scoreSignals(etfU, [new SandboxedSignal(c.id, c.name, c.code, c.idea)], policy), 0, c.liveSince).periods; }
+      try { c.report.etfOnly = report(etfU, scoreSignals(etfU, [new SandboxedSignal(c.id, c.name, c.code, c.idea)], policy), 0, liveStart(c)).periods; }
       catch { /* the main run already worked; a failure here only leaves the ETF figure out */ }
     }
     if (c.status === 'active') c.report.recentLive = recentStats(sc, 0, c.activeSince ?? c.liveSince, ACTIVE_WINDOW_DAYS);
@@ -276,10 +302,21 @@ export async function runLearning(opts: { propose?: boolean; refresh?: boolean; 
     weights[name] = cap.weight;
     rows.push({ name, ic: stats?.meanIC ?? null, t: stats?.tStat ?? null, before, after: cap.weight, reason });
   };
+  const holdLeft = rollbackHoldLeft(past);
   for (const r of builtIns) {
     const before = prev?.weights?.[r.name] ?? 1, t = builtInStep(r, before);
     if (t.held) changes.push(t.held);
-    setWeight(r.name, before, t.proposed, t.why, r.periods.exam);
+    let proposed = t.proposed, why = t.why;
+    if (holdLeft > 0) {
+      // After a rollback a weight may only go back toward neutral 1, never further from it.
+      const held = round2(before >= 1 ? clamp(proposed, 1, before) : clamp(proposed, before, 1));
+      if (Math.abs(held - proposed) > 1e-9) {
+        why += `; step to ${proposed.toFixed(2)} not made: after the operator's rollback weights may only move toward neutral 1 for ${holdLeft} more run(s)`;
+        changes.push(`${r.name} weight held at ${held.toFixed(2)}: after the operator's rollback it may only move toward neutral 1 for ${holdLeft} more run(s)`);
+        proposed = held;
+      }
+    }
+    setWeight(r.name, before, proposed, why, r.periods.exam);
   }
   const active = all.filter(c => c.status === 'active');
   for (const c of active) {
@@ -422,8 +459,10 @@ export function stopLearning(): void { if (timer) clearInterval(timer); timer = 
 
 /**
  * Put back the weights and active model-written signals saved by a past run. Signals that
- * run had active become active again; signals active now but not then go back to shadow.
- * The rollback itself is kept in the run history.
+ * run had active become active again; signals active now but not then go back to shadow and
+ * must earn a fresh shadow trial (`vetoedAt`). The rollback itself is kept in the run history,
+ * and later runs respect it: it is the new drift-cap base, and for ROLLBACK_HOLD_RUNS runs a
+ * built-in weight may only move toward neutral 1.
  */
 export function rollbackLearning(runId: string, now = new Date()): LearningRun {
   const target = readRecords<LearningRun>(RUNS).find(r => r.id === runId && r.type === 'run');
@@ -439,7 +478,9 @@ export function rollbackLearning(runId: string, now = new Date()): LearningRun {
   transaction(() => {
     for (const c of candidates()) {
       if (keep.has(c.id) && c.status !== 'active') { changes.push(setStatus(c, 'active', note, at)); c.activeSince = etDate(now); }
-      else if (!keep.has(c.id) && c.status === 'active') changes.push(setStatus(c, 'shadow', note, at));
+      // Sent back by the operator: its old shadow days already got it promoted once, so they no
+      // longer count. Only days after today can earn it a fresh trial.
+      else if (!keep.has(c.id) && c.status === 'active') { changes.push(setStatus(c, 'shadow', note, at)); c.vetoedAt = etDate(now); }
       else continue;
       saveRecord(KIND, c.id, c);
     }
