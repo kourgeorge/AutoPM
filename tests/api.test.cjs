@@ -14,10 +14,10 @@ const state = require('../src/state/state');
 const { recordTick } = require('../src/features/lastTick');
 const nativeFetch = global.fetch;
 global.fetch = (...args) => { if (!String(args[0]).startsWith('http://127.0.0.1:')) throw new Error('External network disabled'); return nativeFetch(...args); };
-let server, base;
+let server, base, ui;
 before(async () => {
   policy.loadPolicy(); state.updateState({accountId:'alpaca:paper:test'});
-  const ui = new HeadlessUI();
+  ui = new HeadlessUI();
   ui.registerCommand({name:'pause',api:true,help:'Pause',run:()=>state.updateState({paused:true})});
   ui.registerCommand({name:'lessons',api:true,aliases:['learn'],args:'[n]',help:'Recent lessons',run:args=>ui.reply('Lessons: '+args)});
   ui.registerCommand({name:'quit',help:'Local only',run:()=>assert.fail('Local commands must never run through the API')});
@@ -35,6 +35,22 @@ test('the dashboard opens without a login',async()=>{
   const icon=await fetch(base+'/favicon.svg');
   assert.equal(icon.status,200);assert.equal(icon.headers.get('content-type'),'image/svg+xml');
   assert.equal((await request('/api/status')).res.status,200);
+});
+test('/api/status market counts extended hours as trading and the badge says Extended hours',async()=>{
+  const { getLastTick } = require('../src/features/lastTick');
+  const previous=getLastTick();
+  try {
+    recordTick({positions:{},orders:[],account:{equity:100000},portfolio:{},watchlist:{},session:'premarket',tickAt:new Date().toISOString()});
+    ui.setVenueOpen(true); // broker session 'extended'
+    let {body}=await request('/api/status');
+    assert.equal(body.market.open,true,'trading now in extended hours');
+    assert.equal(body.market.session,'premarket');
+    assert.equal(body.market.label,'Extended hours');
+    ui.setVenueOpen(false); // broker session 'closed' (holiday)
+    ({body}=await request('/api/status'));
+    assert.equal(body.market.open,false);
+    assert.equal(body.market.label,'Market closed');
+  } finally { ui.setVenueOpen(null); if (previous) recordTick(previous); }
 });
 test('feed tool lines point at the saved receipt instead of copying its output; the output loads in full from it', async () => {
   const { logger, attachUI } = require('../src/core/logger');

@@ -134,7 +134,10 @@ const VENUE_CLOCK_POLL_MS = 3 * 60_000;
 async function pollVenueClock(): Promise<void> {
   try {
     const status = await getMarketStatusSnapshot();
-    ui.setVenueOpen(status.isOpen);
+    // "Can orders trade now": extended hours (04:00–09:30 / 16:00–20:00 ET) count as trading,
+    // so the badges don't say closed while the trader places extended-hours orders.
+    // `tick.session` keeps the regular/premarket/afterhours detail.
+    ui.setVenueOpen(status.session !== 'closed');
   } catch (err: any) {
     logger.warn(`[Boot] venue clock check failed: ${err.message}`);
     ui.setVenueOpen(null);

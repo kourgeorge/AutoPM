@@ -256,6 +256,19 @@ export async function readAppEndpoint(pathAndQuery: string): Promise<unknown> {
 
 // ── Routes ───────────────────────────────────────────────────────────────────
 
+/**
+ * The web header badge text. `open` is the broker's "orders can trade now" (true in extended
+ * hours too, null when unknown); `session` is the tick's clock guess with the
+ * regular/premarket/afterhours detail.
+ */
+export function marketLabel(open: boolean | null, session: string | null): string {
+  if (open === false) return 'Market closed';
+  if (session === 'premarket' || session === 'afterhours') return 'Extended hours';
+  if (session === 'open' || open === true) return 'Market open';
+  if (session === 'closed') return 'Market closed';
+  return 'Market session unavailable';
+}
+
 function buildRoutes({ ui, trader, messageService }: ApiServerDeps, equityHistory: ReadonlyArray<{ at: string; equity: number }>): Route[] {
   const routes: Route[] = [];
   const instanceId = crypto.randomUUID();
@@ -307,7 +320,7 @@ function buildRoutes({ ui, trader, messageService }: ApiServerDeps, equityHistor
       assistant: { lane: snap.assistantLane },
       researcher: researchStatus(),
       handoffs: recentHandoffs(),
-      market: { open: snap.venueOpen, session: tick?.session ?? null },
+      market: { open: snap.venueOpen, session: tick?.session ?? null, label: marketLabel(snap.venueOpen, tick?.session ?? null) },
       account: tick?.account ?? null,
       portfolio: tick?.portfolio ?? null,
       positionCount: tick && !tick.positionsStale ? Object.keys(tick.positions).length : null,

@@ -163,6 +163,7 @@ export interface DashboardModel {
    * `tick.session`'s clock-only guess exactly as before. Exists because `marketSession()` is
    * deliberately clock-only (see its doc comment in `core/time.ts`) and therefore reports a
    * holiday as `open` — fine for detectors, misleading on a badge a human reads.
+   * `true` covers extended hours too: it means "orders can trade now", not "regular session".
    */
   venueOpen: boolean | null;
   trader: Lane;
@@ -257,8 +258,10 @@ function sessionColor(session: string): string {
  * Only ever downgrades toward `closed` — never invents an `open` the clock-only guess didn't
  * already suggest, which is the same "false open is the safe bias" reasoning `marketSession()`
  * documents, just corrected in the one direction that actually misleads a human reader.
+ * `venueOpen` is true in extended hours, so premarket/afterhours keep their own colour; only a
+ * broker session of `closed` (holiday, weekend, overnight) turns them into `closed`.
  */
-function displaySession(m: DashboardModel): string {
+export function displaySession(m: DashboardModel): string {
   const clockGuess = m.tick?.session;
   if (m.venueOpen === false && clockGuess !== 'closed') return 'closed';
   return clockGuess ?? 'unknown';
