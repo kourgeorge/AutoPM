@@ -312,6 +312,39 @@ test('a filled new entry replaces a stale trade snapshot and protection IDs', as
   assert.equal(saved.stopLevel,95);assert.equal(saved.stopOrderId,undefined);assert.equal(saved.entryDecisionId,'order-'+p.id);
 });
 
+/** A submitted entry for 2 AAPL as broker-1; one sweep reads `reply` and must refuse it. */
+async function sweepRejectsBrokerReply(reply) {
+  const pace = require('../src/strategy/tradePace');
+  const p = entry(true);
+  actions.transitionOrder(p.id, 'executing', { result: { qty: 2 } });
+  actions.transitionOrder(p.id, 'submitted', { result: { brokerOrderId: 'broker-1', qty: 2 } });
+  const entriesBefore = pace.entriesToday(actions.listOrders());
+  brokerOrder = { id: 'broker-1', symbol: 'AAPL', ...reply };
+  await executor.sweepOrders();
+  const saved = actions.getOrder(p.id);
+  assert.equal(saved.status, 'unknown');
+  assert.match(saved.result.error, /identity does not match|incomplete/);
+  assert.equal(state.getPositionSnapshot('AAPL'), undefined, 'no AAPL position is opened');
+  assert.equal(pace.entriesToday(actions.listOrders()), entriesBefore, 'entries today is not increased');
+  assert.equal(placed, 0);
+}
+
+test('a broker reply on the wrong side is refused as a mismatched identity', async () => {
+  await sweepRejectsBrokerReply({ side: 'sell', qty: 2, filledQty: 2, filledPrice: 100, status: 'filled' });
+});
+
+test('a broker reply for a different quantity is refused as a mismatched identity', async () => {
+  await sweepRejectsBrokerReply({ side: 'buy', qty: 5, filledQty: 5, filledPrice: 100, status: 'filled' });
+});
+
+test('a broker fill without a price is refused as incomplete', async () => {
+  await sweepRejectsBrokerReply({ side: 'buy', qty: 2, filledQty: 2, filledPrice: null, status: 'filled' });
+});
+
+test('a broker fill larger than the order is refused as incomplete', async () => {
+  await sweepRejectsBrokerReply({ side: 'buy', qty: 2, filledQty: 3, filledPrice: 100, status: 'filled' });
+});
+
 test('a policy change while validation awaits invalidates the approval', async () => {
   const p=entry(true);
   orders.validateEntry=async(s,q)=>{
