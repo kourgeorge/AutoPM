@@ -18,15 +18,12 @@ import { getPolicy } from '../policy/load';
 import { ensureDataDir } from '../core/paths';
 import { config } from '../core/config';
 import { createModelProvider } from '../core/modelProvider';
-import { runBacktest } from '../backtest/engine';
+import { BACKTEST_DEFAULTS, runBacktest } from '../backtest/engine';
 import { scorecard } from '../backtest/metrics';
 import { benchmarkStats } from '../backtest/benchmarkStats';
-import { renderBaselineReport } from '../backtest/report';
+import { measuredLiveSlippage, renderBaselineReport } from '../backtest/report';
 
-const DEFAULT_START = '2016-01-01';
-const SLIPPAGE_PCT = 0.0005;
-const INITIAL_EQUITY = 100_000;
-const TAKE_PROFIT_R_MULT = 2;
+const { start: DEFAULT_START, slippagePct: SLIPPAGE_PCT, initialEquity: INITIAL_EQUITY, takeProfitRMult: TAKE_PROFIT_R_MULT } = BACKTEST_DEFAULTS;
 const OUT_DIR = newJobDirectory('backtestAi');
 
 function argValue(flag: string): string | undefined {
@@ -54,13 +51,14 @@ async function main() {
   });
 
   const sc = scorecard(result.trades);
-  const bm = await benchmarkStats(result.equityCurve, start, end);
+  const bm = await benchmarkStats(result.equityCurve, start, end, SLIPPAGE_PCT);
   const report = renderBaselineReport(
     { policy, exitMode: 'stop_only', start, end, slippagePct: SLIPPAGE_PCT, initialEquity: INITIAL_EQUITY, takeProfitRMult: TAKE_PROFIT_R_MULT },
     sc,
     bm,
     result.caveats,
     result.aiStats,
+    measuredLiveSlippage(),
   );
 
   ensureDataDir(OUT_DIR);

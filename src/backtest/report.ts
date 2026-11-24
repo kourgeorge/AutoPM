@@ -4,14 +4,11 @@
  * fact about the data or the method, never a grade, a "winner", or advice.
  */
 
-import type { BacktestConfig, ExitMode, SignalSet } from './engine';
+import { slippagePctText, type BacktestConfig, type ExitMode, type SignalSet } from './engine';
 import type { Scorecard } from './metrics';
 import type { BenchmarkStats } from './benchmarkStats';
 import { computeOutcomes } from '../review/ledger';
 import { r, slippageReport, type SlippageReport, type SlippageStats } from '../review/metrics';
-
-/** The slippage the sweep and family reports state in their caveats (0.05%). */
-const ASSUMED_REPORT_SLIPPAGE = 0.0005;
 
 /**
  * The live account's measured slippage, or null when it cannot be read or has no legs with an
@@ -55,8 +52,8 @@ export function renderBaselineReport(
   sc: Scorecard,
   bm: BenchmarkStats,
   runCaveats: string[],
-  aiStats?: { calls: number; cacheHits: number },
-  liveSlippage: SlippageReport | null = measuredLiveSlippage(),
+  aiStats: { calls: number; cacheHits: number } | undefined,
+  liveSlippage: SlippageReport | null,
 ): string {
   const lines: string[] = [];
   lines.push(`# Backtest report — ${config.exitMode}`);
@@ -204,7 +201,7 @@ function classifyStability(points: SweepPoint[]): Map<SweepPoint, 'plateau' | 's
   return out;
 }
 
-export function renderSweepReport(points: SweepPoint[], liveSlippage: SlippageReport | null = measuredLiveSlippage()): string {
+export function renderSweepReport(points: SweepPoint[], slippagePct: number, liveSlippage: SlippageReport | null): string {
   const lines: string[] = [];
   lines.push('# Backtest parameter sweep');
   lines.push('');
@@ -234,8 +231,8 @@ export function renderSweepReport(points: SweepPoint[], liveSlippage: SlippageRe
   const thinHoldouts = points.filter(p => p.holdout.scorecard.trades < 20);
   lines.push('## Caveats');
   lines.push('');
-  lines.push('Fees are estimated as 0.05% slippage and $0 commission — no other cost is modelled.');
-  const slippageLine = liveSlippageLine(ASSUMED_REPORT_SLIPPAGE, liveSlippage);
+  lines.push(`Fees are estimated as ${slippagePctText(slippagePct)} slippage and $0 commission — no other cost is modelled.`);
+  const slippageLine = liveSlippageLine(slippagePct, liveSlippage);
   if (slippageLine) lines.push(slippageLine);
   if (spikes.length > 0) {
     lines.push(`${spikes.length} of ${points.length} grid point(s) are flagged "spike": their train expectancy diverges sharply from adjacent grid points, which is more consistent with noise than with a real effect.`);
@@ -257,7 +254,7 @@ export interface SignalFamilyPoint {
   holdout: { scorecard: Scorecard; benchmark: BenchmarkStats };
 }
 
-export function renderSignalFamilyReport(points: SignalFamilyPoint[], liveSlippage: SlippageReport | null = measuredLiveSlippage()): string {
+export function renderSignalFamilyReport(points: SignalFamilyPoint[], slippagePct: number, liveSlippage: SlippageReport | null): string {
   const lines: string[] = [];
   lines.push('# Backtest signal family comparison');
   lines.push('');
@@ -285,8 +282,8 @@ export function renderSignalFamilyReport(points: SignalFamilyPoint[], liveSlippa
   const thinHoldouts = points.filter(p => p.holdout.scorecard.trades < 20);
   lines.push('## Caveats');
   lines.push('');
-  lines.push('Fees are estimated as 0.05% slippage and $0 commission — no other cost is modelled.');
-  const slippageLine = liveSlippageLine(ASSUMED_REPORT_SLIPPAGE, liveSlippage);
+  lines.push(`Fees are estimated as ${slippagePctText(slippagePct)} slippage and $0 commission — no other cost is modelled.`);
+  const slippageLine = liveSlippageLine(slippagePct, liveSlippage);
   if (slippageLine) lines.push(slippageLine);
   lines.push('`compositeMin` is reused verbatim across all four families even though it was only ever chosen for the trend family — a modeling choice for this comparison, not each family\'s own optimum, which is why the grid still varies it.');
   lines.push('`crossSectional`\'s eligible-universe size varies day to day (fewer symbols pass data-sufficiency checks early in the range), which changes what a given rank position means over time.');

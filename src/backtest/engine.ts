@@ -59,6 +59,22 @@ export interface AiBacktestOptions {
   provider: ModelProvider;
 }
 
+/**
+ * The one copy of the run settings the backtest scripts share. Report caveats build their
+ * slippage text from the run's own `slippagePct`, so text and run cannot disagree.
+ */
+export const BACKTEST_DEFAULTS = {
+  start: '2016-01-01',
+  slippagePct: 0.0005,
+  initialEquity: 100_000,
+  takeProfitRMult: 2,
+} as const;
+
+/** A slippage fraction as caveat text, in percent with up to 4 decimals (0.001 -> "0.1%"). */
+export function slippagePctText(slippagePct: number): string {
+  return `${Math.round(slippagePct * 1_000_000) / 10_000}%`;
+}
+
 export interface BacktestConfig {
   policy: Policy;
   exitMode: ExitMode;
