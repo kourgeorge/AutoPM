@@ -138,6 +138,54 @@ test('each learning run is kept with before/after weights, drift is capped, and 
   assert.throws(() => loop.rollbackLearning('run-nope'), /No learning run/);
 });
 
+test('an operator rollback sticks: the next run neither steps the weight back nor re-promotes the demoted signal', async () => {
+  storage.useEphemeralStorage();
+  const { LEARNING_UNIVERSE } = from('learning/history');
+  const loop = from('learning/loop');
+  const dir = path.join(process.env.DATA_DIR, 'learning', 'bars');
+  fs.rmSync(dir, { recursive: true, force: true });
+  fs.mkdirSync(dir, { recursive: true });
+  const bars = [...market(12, 1200).values()];
+  LEARNING_UNIVERSE.slice(0, 12).forEach((s, i) => fs.writeFileSync(path.join(dir, s + '.json'), JSON.stringify({ fetchedOn: '2099-01-01', bars: bars[i] })));
+  for (const c of loop.candidates()) storage.deleteRecord('learning-signals', c.id);
+  storage.forgetEphemeralRecords('learning-runs');
+
+  // A signal that knows next week: hundreds of passing live days since its shadow trial began.
+  const code = 'function signal(o,h,l,c,v){ return (v[v.length-1] - 1e6) / 1e6 }';
+  const sig = { id: 'sig-knows', name: 'knows', idea: 'test idea', code, status: 'active', createdAt: '2021-01-01T00:00:00Z',
+    liveSince: '2021-06-01', activeSince: '2021-10-01', reason: 'held up live', history: [] };
+  storage.saveRecord('learning-signals', sig.id, sig);
+  const name = from('learning/evaluate').scoreBuiltIns(evaluate.buildUniverse(market(12, 1200)), policy()).names[0];
+  const neutral = { [name]: 1 }, raised = { [name]: 1.2, ['learned:knows']: 0.5 };
+  storage.appendRecord('learning-runs', 'run-a', '2026-11-05T23:00:00Z', { id: 'run-a', type: 'run', at: '2026-11-05T23:00:00Z', tradingDay: '2026-11-05',
+    weightsBefore: neutral, weightsAfter: neutral, active: [], signals: [], changes: [] });
+  storage.appendRecord('learning-runs', 'run-b', '2026-11-06T23:00:00Z', { id: 'run-b', type: 'run', at: '2026-11-06T23:00:00Z', tradingDay: '2026-11-06',
+    weightsBefore: neutral, weightsAfter: raised, active: [{ id: sig.id, name: sig.name, code }], signals: [], changes: [] });
+  storage.saveValue('learningLive', { at: '2026-11-06T23:00:00Z', weights: raised, active: [{ id: sig.id, name: sig.name, code }] });
+
+  const now = new Date('2026-11-09T20:00:00Z');   // undone before 18:00 ET; the run happens the same evening
+  loop.rollbackLearning('run-a', now);
+  assert.equal(loop.candidates().find(c => c.id === sig.id).status, 'shadow');
+  assert.equal(loop.candidates().find(c => c.id === sig.id).vetoedAt, '2026-11-09');
+  assert.deepEqual(storage.readValue('learningLive').weights, neutral);
+  // The hold: from neutral 1 a built-in weight may not move at all.
+  const out = await loop.runLearning({ refresh: false, propose: false, now: new Date('2026-11-09T23:30:00Z') });
+  assert.equal(out.weights[name], 1, out.changes.join('\n'));
+  assert.equal(storage.readValue('learningLive').weights[name], 1);
+  const after = loop.candidates().find(c => c.id === sig.id);
+  assert.equal(after.status, 'shadow', after.reason);
+  assert.equal(storage.readValue('learningLive').active.length, 0);
+
+  // A weight away from 1 may only go back toward it, and the rollback row is the drift base.
+  const past = loop.learningRuns();
+  assert.ok(loop.rollbackHoldLeft(past) > 0 && loop.rollbackHoldLeft(past) < loop.ROLLBACK_HOLD_RUNS);
+  assert.equal(loop.capDrift('X', 2, [{ type: 'run', weightsBefore: { X: 0.2 } }, { type: 'rollback', weightsBefore: { X: 1.2 }, weightsAfter: { X: 1 } }], 1).weight, 1.4);
+
+  for (const c of loop.candidates()) storage.deleteRecord('learning-signals', c.id);
+  fs.rmSync(dir, { recursive: true, force: true });
+  storage.deleteValue('learningLive');
+});
+
 test('a raise needs the ETFs alone to agree: a signal that works only on the stocks is held, one that works on both may rise', () => {
   const { LEARNING_ETFS } = from('learning/history');
   const loop = from('learning/loop');
