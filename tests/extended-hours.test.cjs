@@ -161,6 +161,45 @@ test('a partly filled extended-hours entry keeps its fill when the rest is cance
   assert.equal(state.getPositionSnapshot('AAPL').entryPrice, 100.4);
 });
 
+// An extended-hours sell runs with our stop already cancelled (actExit), so a time-out must
+// leave the shares still held protected again by the next stop sweep.
+const timedOutSell = (filledQty, heldAfter) => {
+  held = [{ symbol: 'AAPL', qty: 2, avgCost: 100, marketValue: 199 }];
+  state.openPositionSnapshot({ symbol: 'AAPL', entryPrice: 100, stopLevel: 95 });
+  const p = actions.createOrder({ kind: 'exit', symbol: 'AAPL', venue: 'paper', params: { qty: 2 }, reason: 'test', timeoutMs: 60000, automatic: true });
+  actions.transitionOrder(p.id, 'executing');
+  actions.transitionOrder(p.id, 'submitted', { result: { brokerOrderId: 'broker-1', qty: 2, extendedHours: true, submittedAt: Date.now() - orders.EXTENDED_ORDER_TTL_MS - 1 } });
+  brokerOrder = { id: 'broker-1', symbol: 'AAPL', side: 'sell', qty: 2, filledQty, filledPrice: filledQty > 0 ? 99.5 : null, status: filledQty > 0 ? 'partial' : 'open' };
+  const cancel = broker.cancelOrder;
+  broker.cancelOrder = async id => { await cancel(id); held = heldAfter; };
+  return p;
+};
+
+test('a half-filled extended-hours sell that times out keeps the snapshot and re-places a stop for the shares left', async () => {
+  const p = timedOutSell(1, [{ symbol: 'AAPL', qty: 1, avgCost: 100, marketValue: 99.5 }]);
+  await executor.sweepOrders();
+  assert.equal(brokerOrder.status, 'cancelled');
+  assert.equal(actions.getOrder(p.id).status, 'executed');
+  assert.equal(actions.getOrder(p.id).result.filledQty, 1);
+  assert.equal(state.getPositionSnapshot('AAPL')?.stopLevel, 95);
+  await require('../src/strategy/stopOrders').sweepStops();
+  const stops = requests.filter(r => r.type === 'stop');
+  assert.deepEqual(stops.map(r => ({ symbol: r.symbol, side: r.side, qty: r.qty, stop: r.stopPrice })),
+    [{ symbol: 'AAPL', side: 'sell', qty: 1, stop: 95 }]);
+});
+
+test('an unfilled extended-hours sell that times out fails and re-places a stop for all the shares', async () => {
+  const p = timedOutSell(0, [{ symbol: 'AAPL', qty: 2, avgCost: 100, marketValue: 199 }]);
+  await executor.sweepOrders();
+  assert.equal(brokerOrder.status, 'cancelled');
+  assert.equal(actions.getOrder(p.id).status, 'failed');
+  assert.equal(state.getPositionSnapshot('AAPL')?.stopLevel, 95);
+  await require('../src/strategy/stopOrders').sweepStops();
+  const stops = requests.filter(r => r.type === 'stop');
+  assert.deepEqual(stops.map(r => ({ symbol: r.symbol, side: r.side, qty: r.qty, stop: r.stopPrice })),
+    [{ symbol: 'AAPL', side: 'sell', qty: 2, stop: 95 }]);
+});
+
 test('the calendar places extended hours, half days and holidays', async () => {
   const http = require('../src/core/alpacaHttp');
   const get = http.alpacaTrading.get;
