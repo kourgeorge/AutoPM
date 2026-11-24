@@ -38,7 +38,7 @@ import { createOrder, listOrders } from '../core/orders';
 import { entryCapVeto, lossCooldownVeto } from './tradePace';
 import { computeOutcomes } from '../review/ledger';
 import { config } from '../core/config';
-import { etNow } from '../core/time';
+import { nextOpenLabel } from '../core/time';
 import { hasRiskProfile } from '../policy/riskProfiles';
 import { assessEntryRisk, entryLimitPrice, type RiskAssessment } from './riskBudget';
 import { collectRiskInputs } from './riskData';
@@ -63,18 +63,8 @@ const EXTENDED_LIMIT_SLIPPAGE = 0.005;
  */
 export const EXTENDED_ORDER_TTL_MS = 2 * 60_000;
 
-/**
- * When trading next opens, from the clock: 04:00 ET today if it is a weekday before 04:00,
- * else 04:00 ET on the next weekday. The clock does not know holidays, so the text says so.
- */
-export function nextOpenLabel(now: Date = new Date()): string {
-  const { day, hours, date } = etNow(now);
-  const days = day >= 1 && day <= 5 && hours < 4 ? 0 : day === 5 ? 3 : day === 6 ? 2 : 1;
-  const [y, m, d] = date.split('-').map(Number);
-  const next = new Date(Date.UTC(y, m - 1, d + days, 12));
-  const name = next.toLocaleDateString('en-US', { weekday: 'short', timeZone: 'UTC' });
-  return `${name} ${next.toISOString().slice(0, 10)} 04:00 ET (regular hours 09:30 ET; later if that day is a market holiday)`;
-}
+/** When trading next opens; lives in core/time so the trader's status line uses the same rule. */
+export { nextOpenLabel };
 
 /** The session an order may trade in, or a refusal: weekends, holidays and 20:00–04:00 ET are closed. */
 async function tradableSession(kind: 'entry' | 'exit'): Promise<Exclude<VenueSession, 'closed'>> {

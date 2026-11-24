@@ -256,3 +256,64 @@ test('the entry gate, the entry detector, the ticker page and entry planning sha
     scanMod.watchlistScan = kept.scan; riskData.collectRiskInputs = kept.inputs; riskBudget.assessEntryRisk = kept.assess;
   }
 });
+
+test('IBKR clock fallback and marketSession agree on the session boundaries', () => {
+  const { clockSession } = require('../src/broker/IBKRBroker');
+  const { marketSession } = require('../src/core/time');
+  const asVenue = { closed: 'closed', premarket: 'extended', open: 'regular', afterhours: 'extended' };
+  // 2026-11-24 is a Tuesday and 2026-11-28 a Saturday, both on EST (UTC-5).
+  const cases = [
+    ['2026-11-24T08:59:00Z', 'closed'], ['2026-11-24T09:00:00Z', 'extended'], ['2026-11-24T14:30:00Z', 'regular'],
+    ['2026-11-24T21:00:00Z', 'extended'], ['2026-11-25T01:00:00Z', 'closed'],
+    ['2026-11-28T08:59:00Z', 'closed'], ['2026-11-28T09:00:00Z', 'closed'], ['2026-11-28T14:30:00Z', 'closed'],
+    ['2026-11-28T21:00:00Z', 'closed'], ['2026-11-29T01:00:00Z', 'closed'],
+  ];
+  for (const [iso, expected] of cases) {
+    const now = new Date(iso);
+    assert.equal(clockSession(now), expected, iso);
+    assert.equal(asVenue[marketSession(now)], clockSession(now), iso);
+  }
+});
+
+test('closed-market status names the 04:00 extended start and the 09:30 regular open, same as the refusal', async () => {
+  const { marketCountdown, nextOpenLabel } = require('../src/core/time');
+  // Tuesday 2026-11-24 02:00 ET (EST, UTC-5) → today at 04:00, in 2h.
+  const tue = new Date('2026-11-24T07:00:00Z');
+  const closedTue = marketCountdown('closed', tue);
+  assert.equal(closedTue.minutesUntilChange, 120);
+  assert.match(closedTue.countdownText, /^Extended hours open Tue 2026-11-24 04:00 ET \(in 2h 0m\); regular open 09:30 ET/);
+  assert.match(closedTue.changeLabel, /Tue 2026-11-24 04:00 ET.*09:30 ET/);
+  // Saturday 2026-11-28 12:00 ET → Monday 2026-11-30 04:00, in 40h.
+  const sat = new Date('2026-11-28T17:00:00Z');
+  const closedSat = marketCountdown('closed', sat);
+  assert.equal(closedSat.minutesUntilChange, 40 * 60);
+  assert.match(closedSat.countdownText, /^Extended hours open Mon 2026-11-30 04:00 ET \(in 40h 0m\); regular open 09:30 ET/);
+  // Friday 21:00 ET → Monday, and the refusal text names the same day and time.
+  const fri = new Date('2026-11-28T02:00:00Z');
+  for (const now of [tue, sat, fri]) {
+    const label = nextOpenLabel(now);
+    assert.equal(orders.nextOpenLabel(now), label);
+    assert.ok(marketCountdown('closed', now).countdownText.includes(label.slice(0, 'Mon 2026-11-30 04:00 ET'.length)), label);
+  }
+  assert.match(nextOpenLabel(fri), /^Mon 2026-11-30 04:00 ET/);
+  // Across the DST change (Sun 2026-03-08): Saturday noon EST → Monday 04:00 EDT is 39h away.
+  assert.equal(marketCountdown('closed', new Date('2026-03-07T17:00:00Z')).minutesUntilChange, 39 * 60);
+
+  // Premarket 05:00 ET counts down to the 09:30 regular open; after-hours to the 20:00 close.
+  const pre = marketCountdown('extended', new Date('2026-11-24T10:00:00Z'));
+  assert.equal(pre.minutesUntilChange, 270);
+  assert.match(pre.countdownText, /regular open 09:30 ET \(in 4h 30m\)/);
+  const post = marketCountdown('extended', new Date('2026-11-24T22:15:00Z'));
+  assert.equal(post.minutesUntilChange, 165);
+  assert.match(post.countdownText, /trading closes 20:00 ET \(in 2h 45m\)/);
+  assert.equal(marketCountdown('regular', new Date('2026-11-24T14:30:00Z')).minutesUntilChange, 390);
+
+  // The snapshot the trader reads carries it (broker says closed).
+  const traderTools = require('../src/tools/traderTools');
+  const original = broker.marketSession;
+  broker.marketSession = async () => 'closed';
+  try {
+    const snap = await traderTools.getMarketStatusSnapshot();
+    assert.match(snap.countdownText, /Extended hours open \w{3} \d{4}-\d{2}-\d{2} 04:00 ET \(in .*\); regular open 09:30 ET/);
+  } finally { broker.marketSession = original; }
+});

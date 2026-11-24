@@ -10,7 +10,7 @@
  * there are no real deposits or withdrawals — so it's simply omitted rather than stubbed.
  */
 
-import type { EquityPoint } from './engine';
+import { slippagePctText, type EquityPoint } from './engine';
 import { getHistoricalBars } from './barCache';
 // One copy of the date matching and return statistics, shared with the live benchmark so the two cannot drift.
 import { compareSeries, MIN_RETURNS_FOR_SHARPE } from '../review/benchmark';
@@ -39,6 +39,7 @@ export async function benchmarkStats(
   equityCurve: EquityPoint[],
   start: string,
   end: string,
+  slippagePct: number,
 ): Promise<BenchmarkStats> {
   const caveats: string[] = [];
 
@@ -65,7 +66,7 @@ export async function benchmarkStats(
   if (cmp.equityReturnCount >= MIN_RETURNS_FOR_SHARPE) {
     caveats.push('Sharpe figures use a zero risk-free rate on both legs — read them as return per unit of volatility, and compare the simulation to SPY rather than to a textbook threshold.');
   }
-  caveats.push('0.05% slippage and $0 commission are baked into fill prices; no other cost (spread, borrow, tax) is modelled.');
+  caveats.push(`${slippagePctText(slippagePct)} slippage and $0 commission are baked into fill prices; no other cost (spread, borrow, tax) is modelled.`);
 
   return {
     window: cmp.window,

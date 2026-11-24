@@ -23,6 +23,8 @@ const barCache = from('backtest/barCache');
 const barSource = from('collect/barSource');
 const { alpacaTrading } = from('core/alpacaHttp');
 const { benchmarkStats } = from('backtest/benchmarkStats');
+const { BACKTEST_DEFAULTS } = from('backtest/engine');
+const SLIPPAGE = BACKTEST_DEFAULTS.slippagePct;
 const { benchmark } = from('review/benchmark');
 
 // Equity has every session. SPY is missing 2026-03-05, the day equity shows a 50% crash: if the
@@ -102,7 +104,7 @@ test('benchmarkStats over equity and SPY with a missing SPY day matches the pinn
   const asked = [];
   const out = await withStubs({
     historicalBars: async (symbol, start, end) => { asked.push([symbol, start, end]); return SPY_BARS; },
-  }, () => benchmarkStats(equityCurve(), '2026-03-02', '2026-03-11'));
+  }, () => benchmarkStats(equityCurve(), '2026-03-02', '2026-03-11', SLIPPAGE));
 
   assert.deepEqual(asked, [['SPY', '2026-03-02', '2026-03-11']]);
   assert.deepEqual(out, {
@@ -118,7 +120,7 @@ test('benchmarkStats over equity and SPY with a missing SPY day matches the pinn
 
 test('benchmarkStats with no SPY bars reports the equity leg alone and no comparison', async () => {
   const out = await withStubs({ historicalBars: async () => [] },
-    () => benchmarkStats(equityCurve(), '2026-03-02', '2026-03-11'));
+    () => benchmarkStats(equityCurve(), '2026-03-02', '2026-03-11', SLIPPAGE));
 
   // Unaligned, so the 2026-03-05 crash day is now part of the equity leg: 101000 -> 50000.
   assert.deepEqual(out, {

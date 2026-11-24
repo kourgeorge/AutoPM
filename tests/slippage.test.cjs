@@ -71,3 +71,17 @@ test('no live legs means no slippage figures and no report line', () => {
   assert.equal(liveSlippageLine(0.0005, s.slippage), null);
   assert.equal(liveSlippageLine(0.0005, null), null);
 });
+
+test('the sweep and family caveats state the run\'s own slippage, not a fixed 0.05%', () => {
+  const { renderSweepReport, renderSignalFamilyReport } = require(root + '/src/backtest/report');
+  const { BACKTEST_DEFAULTS, slippagePctText } = require(root + '/src/backtest/engine');
+  const fees = pct => `Fees are estimated as ${pct} slippage and $0 commission — no other cost is modelled.`;
+  for (const render of [renderSweepReport, renderSignalFamilyReport]) {
+    assert.ok(render([], BACKTEST_DEFAULTS.slippagePct, null).includes(fees('0.05%')));
+    const doubled = render([], 0.001, null);
+    assert.ok(doubled.includes(fees('0.1%')));
+    assert.ok(!doubled.includes('0.05%'));
+  }
+  assert.equal(slippagePctText(0.0005), '0.05%');
+  assert.equal(slippagePctText(0.001), '0.1%');
+});

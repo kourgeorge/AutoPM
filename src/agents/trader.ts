@@ -475,7 +475,8 @@ async function buildAccountStatus(): Promise<string> {
 
   try {
     const market = await getMarketStatusSnapshot();
-    const untilClause = market.minutesUntilChange != null
+    const untilClause = market.countdownText ? ` ${market.countdownText}`
+      : market.minutesUntilChange != null
       ? ` ${market.minutesUntilChange}m to ${market.changeLabel}.`
       : ` Next change: ${market.changeLabel}.`;
     const label = market.session === 'regular' ? 'OPEN'
