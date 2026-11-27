@@ -63,9 +63,6 @@ const EXTENDED_LIMIT_SLIPPAGE = 0.005;
  */
 export const EXTENDED_ORDER_TTL_MS = 2 * 60_000;
 
-/** When trading next opens; lives in core/time so the trader's status line uses the same rule. */
-export { nextOpenLabel };
-
 /** The session an order may trade in, or a refusal: weekends, holidays and 20:00–04:00 ET are closed. */
 async function tradableSession(kind: 'entry' | 'exit'): Promise<Exclude<VenueSession, 'closed'>> {
   let session: VenueSession;

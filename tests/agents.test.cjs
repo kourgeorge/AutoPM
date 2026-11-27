@@ -40,7 +40,7 @@ ui.reply = () => {};
 ui.replyChart = () => {};
 ui.setAssistantActivity = () => {};
 traderTools.getAccountSnapshot = async () => ({ equity: 10000, cash: 10000, buyingPower: 10000, startOfDayEquity: 10000, dailyPnL: 0, dailyPnLPct: 0, maxPositions: 5 });
-traderTools.getMarketStatusSnapshot = async () => ({ isOpen: true, etTime: '10:00', minutesUntilChange: 390, changeLabel: 'close' });
+traderTools.getMarketStatusSnapshot = async () => ({ session: 'regular', etTime: '10:00', minutesUntilChange: 390, changeLabel: 'market close', countdownText: 'Regular close 16:00 ET (in 6h 30m); extended hours run to 20:00 ET.' });
 traderTools.brokerOrderView = async () => ({ orders: [], byPosition: [], ordersWithoutPosition: [], stopMismatches: [] });
 from('strategy/exposure').exposure = async () => ({ positions: [] });
 const { broker } = from('broker');
@@ -615,7 +615,7 @@ test('market closed: an exit review or a market_closed refusal is the decision, 
 
 test('the CLOSED market line says orders are refused until the open', async () => {
   const original = traderTools.getMarketStatusSnapshot;
-  traderTools.getMarketStatusSnapshot = async () => ({ isOpen: false, session: 'closed', etTime: '18:05', minutesUntilChange: null, changeLabel: 'next trading day' });
+  traderTools.getMarketStatusSnapshot = async () => ({ session: 'closed', etTime: '18:05', minutesUntilChange: 600, changeLabel: 'Tue 2026-11-24 04:00 ET (regular open 09:30 ET)', countdownText: 'Extended hours open Tue 2026-11-24 04:00 ET (in 10h 0m); regular open 09:30 ET.' });
   try {
     const context = await buildCycleContext(state.getState());
     assert.match(context, /Market CLOSED \(execute_entry and execute_exit are refused until the market opens and nothing is queued/);
@@ -623,12 +623,13 @@ test('the CLOSED market line says orders are refused until the open', async () =
 });
 
 test('the closed-market exit refusal names the next open and does not claim a deferral', () => {
+  const { nextOpenLabel } = from('core/time');
   // Sunday 2026-11-22 23:05 UTC = 18:05 ET → next trading opens Monday 04:00 ET.
-  assert.match(orders.nextOpenLabel(new Date('2026-11-22T23:05:00Z')), /^Mon 2026-11-23 04:00 ET/);
+  assert.match(nextOpenLabel(new Date('2026-11-22T23:05:00Z')), /^Mon 2026-11-23 04:00 ET/);
   // Friday 21:00 ET → Monday.
-  assert.match(orders.nextOpenLabel(new Date('2026-11-21T02:00:00Z')), /^Mon 2026-11-23 04:00 ET/);
+  assert.match(nextOpenLabel(new Date('2026-11-21T02:00:00Z')), /^Mon 2026-11-23 04:00 ET/);
   // Tuesday 02:00 ET → the same day.
-  assert.match(orders.nextOpenLabel(new Date('2026-11-24T07:00:00Z')), /^Tue 2026-11-24 04:00 ET/);
+  assert.match(nextOpenLabel(new Date('2026-11-24T07:00:00Z')), /^Tue 2026-11-24 04:00 ET/);
 });
 
 test('get_pending_events groups all-clears to their ids and still serves them in full by kind', async () => {

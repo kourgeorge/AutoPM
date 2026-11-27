@@ -510,9 +510,10 @@ export const executeTraderTool = (name: string, input: Record<string, unknown>) 
 // ── Implementations ───────────────────────────────────────────────────────────
 
 export interface MarketStatusSnapshot {
-  /** Regular session only — what `isOpen` has always meant. */
-  isOpen: boolean;
-  /** Where orders can trade now: `extended` is 04:00–09:30 / 16:00–20:00 ET, limit orders only. */
+  /**
+   * Where orders can trade now: `regular` and `extended` both trade (extended is
+   * 04:00–09:30 / 16:00–20:00 ET, limit orders only); only `closed` refuses orders.
+   */
   session: 'regular' | 'extended' | 'closed';
   etTime: string;
   utcTime: string;
@@ -520,7 +521,7 @@ export interface MarketStatusSnapshot {
   minutesUntilChange: number | null;
   changeLabel: string;
   /** One plain sentence: closed names both the 04:00 extended start and the 09:30 regular open. */
-  countdownText?: string;
+  countdownText: string;
 }
 
 /**
@@ -529,14 +530,12 @@ export interface MarketStatusSnapshot {
  */
 export async function getMarketStatusSnapshot(): Promise<MarketStatusSnapshot> {
   const session = await broker.marketSession();
-  const isOpen = session === 'regular';
   const now = new Date();
   const { day, timeStr } = etNow(now);
   const isWeekend = day === 0 || day === 6;
   const { minutesUntilChange, changeLabel, countdownText } = marketCountdown(session, now);
 
   return {
-    isOpen,
     session,
     etTime: timeStr,
     utcTime: now.toISOString(),

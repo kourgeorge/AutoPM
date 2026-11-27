@@ -36,8 +36,9 @@
  * `warn`, like `review_ready`: it renders as its own line in the cycle context and reaches the
  * operator, but wakes nobody. The session is over and nothing can be traded on it, so the
  * event lands on the next scheduled cycle — inside the 240-minute post-close sleep, hence
- * always before the next open. Since nothing trades after the close, the numbers measured at
- * the close are still the numbers for the whole window in which the review happens.
+ * always before the next open. The trader can still trade in extended hours (after-hours runs to
+ * 20:00 ET), so the book may move a little after the review is published; the numbers are a
+ * snapshot of the regular-session close, not of the whole evening.
  */
 
 import { etDate, etNow } from '../core/time';
