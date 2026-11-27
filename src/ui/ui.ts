@@ -31,6 +31,7 @@ import {
   type OrderRow,
   type TickSnapshot,
 } from './dashboard';
+import type { VenueSession } from '../collect/marketCalendar';
 import { escapeTags, plainWidth, wrapPlain } from './format';
 import { makeGlyphs, type Glyphs } from './glyphs';
 import { DECIDE_COMMAND, HEADLESS, type OperatorUI, type SlashCommand } from './surface';
@@ -246,7 +247,7 @@ export class TerminalUI implements OperatorUI {
   private eventLog: EventRow[] = [];
   private actions: OrderRow[] = [];
   private tick: TickSnapshot | null = null;
-  private venueOpen: boolean | null = null;
+  private venueSession: VenueSession | null = null;
   private env: Environment = { broker: '', venue: '', provider: '', model: '' };
   private traderLane: Lane = { state: 'starting' };
   private assistantLane: Lane = { state: 'idle' };
@@ -604,8 +605,8 @@ export class TerminalUI implements OperatorUI {
   }
 
   /** Pushed from `daemon.ts`'s independent venue-clock poll. `null` = unknown/last check failed. */
-  setVenueOpen(open: boolean | null): void {
-    this.venueOpen = open;
+  setVenueSession(session: VenueSession | null): void {
+    this.venueSession = session;
     this.paint();
   }
 
@@ -1030,7 +1031,7 @@ export class TerminalUI implements OperatorUI {
     return {
       env: this.env,
       tick: this.tick,
-      venueOpen: this.venueOpen,
+      venueSession: this.venueSession,
       trader: this.traderLane,
       assistant: this.assistantLane,
       cycle: this.cycleInfo,

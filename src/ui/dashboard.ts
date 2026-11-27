@@ -18,6 +18,7 @@
  * type and `strategy/indicators`, which imports a type). It is imported instead of copied
  * because the dead band that decides whether a signal is "bullish" is a judgement, and a
  * second copy of `> 0.1` here would be a second truth about the same five numbers.
+ * `core/time` is imported for the same reason (the one market-badge rule); it imports nothing.
  *
  * ## Height and width are budgets, not assumptions
  *
@@ -29,6 +30,7 @@
 import { signalTally, type SignalScore } from '../strategy/signals';
 import { escapeTags as escapeCell, makeFormat, plainWidth, type Fmt } from './format';
 import type { Glyphs } from './glyphs';
+import { badgeSession, type MarketSession } from '../core/time';
 
 // ── The model ─────────────────────────────────────────────────────────────────
 
@@ -158,14 +160,13 @@ export interface DashboardModel {
   env: Environment;
   tick: TickSnapshot | null;
   /**
-   * The real broker clock, polled independently of the tick loop — see `daemon.ts`'s
-   * `pollVenueClock`. `null` means "not checked yet, or the last check failed": fall back to
-   * `tick.session`'s clock-only guess exactly as before. Exists because `marketSession()` is
-   * deliberately clock-only (see its doc comment in `core/time.ts`) and therefore reports a
-   * holiday as `open` — fine for detectors, misleading on a badge a human reads.
-   * `true` covers extended hours too: it means "orders can trade now", not "regular session".
+   * The broker's session, polled independently of the tick loop — see `daemonRuntime.ts`'s
+   * `pollVenueClock`. `null` means "not checked yet, or the last check failed": the badge falls
+   * back to `tick.session`'s clock-only guess. Exists because `marketSession()` is deliberately
+   * clock-only (see its doc comment in `core/time.ts`) and therefore reports a holiday as
+   * `open` — fine for detectors, misleading on a badge a human reads.
    */
-  venueOpen: boolean | null;
+  venueSession: 'regular' | 'extended' | 'closed' | null;
   trader: Lane;
   assistant: Lane;
   cycle: Cycle;
@@ -253,18 +254,12 @@ function sessionColor(session: string): string {
 }
 
 /**
- * `tick.session` alone, corrected for the one way it misleads an operator: a holiday or
- * half-day that `marketSession()`'s clock-only math reports as `open`/`premarket`/`afterhours`.
- * Only ever downgrades toward `closed` — never invents an `open` the clock-only guess didn't
- * already suggest, which is the same "false open is the safe bias" reasoning `marketSession()`
- * documents, just corrected in the one direction that actually misleads a human reader.
- * `venueOpen` is true in extended hours, so premarket/afterhours keep their own colour; only a
- * broker session of `closed` (holiday, weekend, overnight) turns them into `closed`.
+ * The terminal badge: `core/time.ts`'s `badgeSession` (the broker decides closed vs trading,
+ * the clock only splits extended hours into premarket/afterhours), or `unknown` when neither
+ * source knows. The web label (`server/api.ts`'s `marketLabel`) words the same answer.
  */
 export function displaySession(m: DashboardModel): string {
-  const clockGuess = m.tick?.session;
-  if (m.venueOpen === false && clockGuess !== 'closed') return 'closed';
-  return clockGuess ?? 'unknown';
+  return badgeSession(m.venueSession, m.tick?.session as MarketSession | undefined) ?? 'unknown';
 }
 
 /** Compact token count: `840`, `18k`, `1.2M`. */

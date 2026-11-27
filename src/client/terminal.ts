@@ -85,7 +85,7 @@ export class TerminalClient {
       this.instanceId = projection.instanceId;
       const { snapshot: s, health } = projection;
       this.view.setEnvironment(s.env);
-      this.view.setVenueOpen(s.venueOpen);
+      this.view.setVenueSession(s.venueSession);
       if (s.tick) this.view.setTick(s.tick);
       this.view.setEvents(s.events, s.activity);
       this.view.setOrders(s.actions);
@@ -124,7 +124,7 @@ export class TerminalClient {
       this.instanceId ??= '';
       this.view.setTraderActivity({ state: 'error', detail: 'Engine disconnected — displayed account data may be stale' });
       this.view.setAssistantActivity({ state: 'error', detail: 'Engine disconnected' });
-      this.view.setVenueOpen(null);
+      this.view.setVenueSession(null);
       delay = 2000;
     }
     if (!this.stopped) this.timer = setTimeout(() => void this.poll(), delay);

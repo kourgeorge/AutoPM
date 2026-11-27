@@ -23,6 +23,7 @@ import { appendActivity, readActivity } from '../core/storage';
 import { AsyncLocalStorage } from 'async_hooks';
 import { decideOrder } from '../core/orders';
 import type { Cycle, DailyUsage, Environment, EventRow, Lane, OrderRow, TickSnapshot } from './dashboard';
+import type { VenueSession } from '../collect/marketCalendar';
 import { DECIDE_COMMAND, type LogLevel, type OperatorUI, type SlashCommand } from './surface';
 import type { ChartData } from './chart';
 import type { ToolCallDetails } from '../core/types';
@@ -50,7 +51,7 @@ export interface FeedEntry {
 
 export interface HeadlessSnapshot {
   env: Environment;
-  venueOpen: boolean | null;
+  venueSession: VenueSession | null;
   traderLane: Lane;
   assistantLane: Lane;
   cycle: Cycle;
@@ -85,7 +86,7 @@ export class HeadlessUI implements OperatorUI {
 
   private state: HeadlessSnapshot = {
     env: { broker: '', venue: '', provider: '', model: '' },
-    venueOpen: null,
+    venueSession: null,
     traderLane: { state: 'starting' },
     assistantLane: { state: 'idle' },
     cycle: { n: 0 },
@@ -172,8 +173,8 @@ export class HeadlessUI implements OperatorUI {
     this.state.env = env;
   }
 
-  setVenueOpen(open: boolean | null): void {
-    this.state.venueOpen = open;
+  setVenueSession(session: VenueSession | null): void {
+    this.state.venueSession = session;
   }
 
   // A lane change is news for the Live page's agent cards; the tick signal makes it refetch status.

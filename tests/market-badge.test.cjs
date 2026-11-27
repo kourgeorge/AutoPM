@@ -4,30 +4,51 @@ Object.assign(process.env, { AI_API_KEY: process.env.AI_API_KEY || 'test', HEADL
 require('ts-node/register');
 const { displaySession } = require('../src/ui/dashboard');
 const { marketLabel } = require('../src/server/api');
+const { badgeSession } = require('../src/core/time');
 
-// venueOpen is the broker's "orders can trade now": true for sessions 'regular' and 'extended'.
-const model = (session, venueOpen) => ({ tick: { session }, venueOpen });
+// venueSession is the broker's session: 'regular', 'extended' or 'closed' (null = unknown).
+const model = (session, venueSession) => ({ tick: { session }, venueSession });
+const words = { open: 'Market open', premarket: 'Extended hours', afterhours: 'Extended hours', closed: 'Market closed', unknown: 'Market session unavailable' };
 
 test('terminal: premarket with the broker in extended hours stays premarket', () => {
-  assert.equal(displaySession(model('premarket', true)), 'premarket');
-  assert.equal(displaySession(model('afterhours', true)), 'afterhours');
+  assert.equal(displaySession(model('premarket', 'extended')), 'premarket');
+  assert.equal(displaySession(model('afterhours', 'extended')), 'afterhours');
 });
 
 test('terminal: broker session closed (holiday) shows closed', () => {
-  assert.equal(displaySession(model('premarket', false)), 'closed');
-  assert.equal(displaySession(model('open', false)), 'closed');
+  assert.equal(displaySession(model('premarket', 'closed')), 'closed');
+  assert.equal(displaySession(model('open', 'closed')), 'closed');
 });
 
 test('terminal: unknown broker session falls back to the clock guess', () => {
   assert.equal(displaySession(model('afterhours', null)), 'afterhours');
+  assert.equal(displaySession({ tick: null, venueSession: null }), 'unknown');
 });
 
 test('web badge has three states', () => {
-  assert.equal(marketLabel(true, 'open'), 'Market open');
-  assert.equal(marketLabel(true, 'premarket'), 'Extended hours');
-  assert.equal(marketLabel(true, 'afterhours'), 'Extended hours');
+  assert.equal(marketLabel('regular', 'open'), 'Market open');
+  assert.equal(marketLabel('extended', 'premarket'), 'Extended hours');
+  assert.equal(marketLabel('extended', 'afterhours'), 'Extended hours');
   assert.equal(marketLabel(null, 'afterhours'), 'Extended hours');
-  assert.equal(marketLabel(false, 'premarket'), 'Market closed');
+  assert.equal(marketLabel('closed', 'premarket'), 'Market closed');
   assert.equal(marketLabel(null, 'closed'), 'Market closed');
   assert.equal(marketLabel(null, null), 'Market session unavailable');
+});
+
+test('broker trading while the clock says closed: web label and terminal badge agree', () => {
+  // Around 04:00 / 20:00 ET the broker (polled every 3 min) and the tick clock can disagree.
+  for (const venue of ['regular', 'extended']) {
+    const terminal = displaySession(model('closed', venue));
+    assert.notEqual(terminal, 'closed', `broker ${venue} means trading`);
+    assert.equal(marketLabel(venue, 'closed'), words[terminal]);
+  }
+  assert.equal(displaySession(model('closed', 'regular')), 'open');
+});
+
+test('badgeSession: extended with a disagreeing clock picks the side of the day from the time', () => {
+  // 2026-11-23 is a Monday; 20:01 ET = 01:01 UTC next day, 03:59 ET = 08:59 UTC.
+  assert.equal(badgeSession('extended', 'closed', new Date('2026-11-24T01:01:00Z')), 'afterhours');
+  assert.equal(badgeSession('extended', 'closed', new Date('2026-11-23T08:59:00Z')), 'premarket');
+  assert.equal(badgeSession('closed', 'open'), 'closed');
+  assert.equal(badgeSession(null, undefined), null);
 });

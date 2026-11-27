@@ -95,6 +95,29 @@ export function marketSession(now: Date = new Date()): MarketSession {
   return 'closed';                            // 20:00 onward
 }
 
+/**
+ * The one market-badge rule, shared by the terminal badge and the web label.
+ *
+ * `venue` is the broker's session (it knows holidays; `null` = not checked yet or the last
+ * check failed) and decides closed vs trading. `clock` is the tick's clock-only guess; it is
+ * used only to split extended hours into premarket/afterhours, or on its own when `venue` is
+ * `null`. If the two disagree at an edge (the broker says extended, the clock says closed or
+ * open — the broker is polled every 3 min), the ET time of `now` picks the side of the day.
+ * `null` means neither source knows anything.
+ */
+export function badgeSession(
+  venue: 'regular' | 'extended' | 'closed' | null,
+  clock: MarketSession | null | undefined,
+  now: Date = new Date(),
+): MarketSession | null {
+  if (venue === null) return clock ?? null;
+  if (venue === 'closed') return 'closed';
+  if (venue === 'regular') return 'open';
+  if (clock === 'premarket' || clock === 'afterhours') return clock;
+  const { hours, minutes } = etNow(now);
+  return hours * 60 + minutes < OPEN_MIN ? 'premarket' : 'afterhours';
+}
+
 const hhmm = (min: number) => `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`;
 
 /** "6h 10m", "45m" — a plain countdown for the trader's status line. */

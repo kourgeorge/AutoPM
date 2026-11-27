@@ -11,6 +11,7 @@
  */
 import * as dotenv from 'dotenv';
 import type { Cycle, DailyUsage, Environment, EventRow, Lane, OrderRow, TickSnapshot } from './dashboard';
+import type { VenueSession } from '../collect/marketCalendar';
 import type { ChartData } from './chart';
 import type { ToolCallDetails } from '../core/types';
 
@@ -65,7 +66,7 @@ export interface OperatorUI {
   setEvents(events: EventRow[], eventLog: EventRow[]): void;
   setOrders(actions: OrderRow[]): void;
   setEnvironment(env: Environment): void;
-  setVenueOpen(open: boolean | null): void;
+  setVenueSession(session: VenueSession | null): void;
   setTraderActivity(lane: Lane): void;
   setAssistantActivity(lane: Lane): void;
   setCycle(cycle: Cycle): void;

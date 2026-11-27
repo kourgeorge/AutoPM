@@ -635,9 +635,8 @@ function renderStatus(s) {
   setValue('equity', money(s.account?.equity));
   $('chart-value').textContent = money(s.account?.equity);
   // The label comes from the API: "Market open", "Extended hours" or "Market closed".
-  const marketOpen=s.market.open ?? (s.market.session ? s.market.session!=='closed' : null);
-  $('market-session').textContent = s.market.label || (marketOpen===null ? 'Market session unavailable' : marketOpen ? 'Market open' : 'Market closed');
-  $('market-session').classList.toggle('open', marketOpen===true);
+  $('market-session').textContent = s.market.label;
+  $('market-session').classList.toggle('open', s.market.open===true);
   $('cash').textContent = money(s.account?.cash);
   $('invested').textContent = s.account?.invested == null ? '' : `${money(s.account.invested)} invested`;
   $('trading').textContent = s.health.paused ? 'Paused' : s.health.ready ? 'Running' : 'Needs attention';

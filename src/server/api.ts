@@ -19,6 +19,8 @@ import { canonicalSymbol } from '../core/symbols';
 import { collectBars } from '../collect/barSource';
 import { isPresent } from '../collect/types';
 import { getAnalystRaw, type Timeframe } from '../collect/yahoo';
+import type { VenueSession } from '../collect/marketCalendar';
+import { badgeSession, type MarketSession } from '../core/time';
 import { getFundamentals } from '../collect/fundamentals';
 import { mapAnalystView, resolveCompositeMin, resolveRsiEntryMin, tickerMetrics, type AnalystView } from '../collect/tickerMetrics';
 import { getCachedRegime } from '../macro/regime';
@@ -257,15 +259,15 @@ export async function readAppEndpoint(pathAndQuery: string): Promise<unknown> {
 // ── Routes ───────────────────────────────────────────────────────────────────
 
 /**
- * The web header badge text. `open` is the broker's "orders can trade now" (true in extended
- * hours too, null when unknown); `session` is the tick's clock guess with the
- * regular/premarket/afterhours detail.
+ * The web header badge text: `core/time.ts`'s `badgeSession` answer put into words, so the web
+ * and the terminal badge always agree. `venue` is the broker's session (null when unknown);
+ * `session` is the tick's clock guess.
  */
-export function marketLabel(open: boolean | null, session: string | null): string {
-  if (open === false) return 'Market closed';
-  if (session === 'premarket' || session === 'afterhours') return 'Extended hours';
-  if (session === 'open' || open === true) return 'Market open';
-  if (session === 'closed') return 'Market closed';
+export function marketLabel(venue: VenueSession | null, session: string | null): string {
+  const badge = badgeSession(venue, session as MarketSession | null);
+  if (badge === 'open') return 'Market open';
+  if (badge === 'premarket' || badge === 'afterhours') return 'Extended hours';
+  if (badge === 'closed') return 'Market closed';
   return 'Market session unavailable';
 }
 
@@ -320,7 +322,7 @@ function buildRoutes({ ui, trader, messageService }: ApiServerDeps, equityHistor
       assistant: { lane: snap.assistantLane },
       researcher: researchStatus(),
       handoffs: recentHandoffs(),
-      market: { open: snap.venueOpen, session: tick?.session ?? null, label: marketLabel(snap.venueOpen, tick?.session ?? null) },
+      market: { open: snap.venueSession ? snap.venueSession !== 'closed' : null, session: tick?.session ?? null, label: marketLabel(snap.venueSession, tick?.session ?? null) },
       account: tick?.account ?? null,
       portfolio: tick?.portfolio ?? null,
       positionCount: tick && !tick.positionsStale ? Object.keys(tick.positions).length : null,

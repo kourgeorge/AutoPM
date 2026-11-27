@@ -41,16 +41,20 @@ test('/api/status market counts extended hours as trading and the badge says Ext
   const previous=getLastTick();
   try {
     recordTick({positions:{},orders:[],account:{equity:100000},portfolio:{},watchlist:{},session:'premarket',tickAt:new Date().toISOString()});
-    ui.setVenueOpen(true); // broker session 'extended'
+    ui.setVenueSession('extended');
     let {body}=await request('/api/status');
     assert.equal(body.market.open,true,'trading now in extended hours');
     assert.equal(body.market.session,'premarket');
     assert.equal(body.market.label,'Extended hours');
-    ui.setVenueOpen(false); // broker session 'closed' (holiday)
+    ui.setVenueSession('closed'); // holiday
     ({body}=await request('/api/status'));
     assert.equal(body.market.open,false);
     assert.equal(body.market.label,'Market closed');
-  } finally { ui.setVenueOpen(null); if (previous) recordTick(previous); }
+    ui.setVenueSession(null);
+    ({body}=await request('/api/status'));
+    assert.equal(body.market.open,null,'unknown broker session');
+    assert.equal(body.market.label,'Extended hours','falls back to the clock');
+  } finally { ui.setVenueSession(null); if (previous) recordTick(previous); }
 });
 test('feed tool lines point at the saved receipt instead of copying its output; the output loads in full from it', async () => {
   const { logger, attachUI } = require('../src/core/logger');
