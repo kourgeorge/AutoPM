@@ -186,6 +186,42 @@ test('an operator rollback sticks: the next run neither steps the weight back no
   storage.deleteValue('learningLive');
 });
 
+test('Undo leaves signals retired or rejected after the chosen run out; a shadow one is restored as before', () => {
+  storage.useEphemeralStorage();
+  const loop = from('learning/loop');
+  for (const c of loop.candidates()) storage.deleteRecord('learning-signals', c.id);
+  storage.forgetEphemeralRecords('learning-runs');
+  const code = 'function signal(o,h,l,c,v){ return 0 }';
+  const mk = (id, name, status, reason) => ({ id, name, idea: 'test idea', code, status, createdAt: '2021-01-01T00:00:00Z',
+    liveSince: '2021-06-01', activeSince: '2021-10-01', reason, history: [] });
+  const retired = mk('sig-ret', 'ret', 'retired', 'its recent live record turned non-positive (IC -0.01 over the last 60 days)');
+  const rejected = mk('sig-rej', 'rej', 'rejected', 'failed the exam');
+  const shadow = mk('sig-sh', 'sh', 'shadow', 'sent back');
+  for (const c of [retired, rejected, shadow]) storage.saveRecord('learning-signals', c.id, c);
+  const weights = { X: 1.1, 'Learned: ret': 0.7, 'Learned: rej': 0.6, 'Learned: sh': 0.5 };
+  const active = [retired, rejected, shadow].map(c => ({ id: c.id, name: c.name, code }));
+  storage.appendRecord('learning-runs', 'run-old2', '2026-11-05T23:00:00Z', { id: 'run-old2', type: 'run', at: '2026-11-05T23:00:00Z', tradingDay: '2026-11-05',
+    weightsBefore: { X: 1 }, weightsAfter: weights, active, signals: [], changes: [] });
+  storage.saveValue('learningLive', { at: '2026-11-06T23:00:00Z', weights: { X: 1 }, active: [] });
+
+  const back = loop.rollbackLearning('run-old2', new Date('2026-11-09T20:00:00Z'));
+  const now = id => loop.candidates().find(c => c.id === id);
+  assert.equal(now('sig-ret').status, 'retired');
+  assert.equal(now('sig-ret').activeSince, '2021-10-01');
+  assert.equal(now('sig-rej').status, 'rejected');
+  assert.equal(now('sig-sh').status, 'active');
+  assert.equal(now('sig-sh').activeSince, '2026-11-09');
+  const live = storage.readValue('learningLive');
+  assert.deepEqual(live.weights, { X: 1.1, 'Learned: sh': 0.5 });
+  assert.deepEqual(live.active.map(a => a.id), ['sig-sh']);
+  assert.deepEqual(back.weightsAfter, live.weights);
+  assert.ok(back.changes.some(c => /^ret stays retired: its recent live record turned non-positive/.test(c)), back.changes.join('\n'));
+  assert.ok(back.changes.some(c => /^rej stays rejected: failed the exam/.test(c)), back.changes.join('\n'));
+
+  for (const c of loop.candidates()) storage.deleteRecord('learning-signals', c.id);
+  storage.deleteValue('learningLive');
+});
+
 test('a raise needs the ETFs alone to agree: a signal that works only on the stocks is held, one that works on both may rise', () => {
   const { LEARNING_ETFS } = from('learning/history');
   const loop = from('learning/loop');

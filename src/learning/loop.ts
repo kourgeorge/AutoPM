@@ -468,13 +468,25 @@ export function rollbackLearning(runId: string, now = new Date()): LearningRun {
   const target = readRecords<LearningRun>(RUNS).find(r => r.id === runId && r.type === 'run');
   if (!target) throw new Error(`No learning run ${runId}`);
   const at = now.toISOString(), prev = readValue<LearningLive>('learningLive');
-  const keep = new Set(target.active.map(a => a.id)), note = `restored by the operator to the run of ${target.at}`;
+  const note = `restored by the operator to the run of ${target.at}`;
   const changes: string[] = [];
+  // A signal a later run retired or rejected stays out: Undo must not quietly bring back what
+  // the loop judged not to work (and reset its activeSince, delaying the next retire check).
+  const byId = new Map(candidates().map(c => [c.id, c]));
+  const weightsAfter = { ...target.weightsAfter };
+  for (const a of target.active) {
+    const c = byId.get(a.id);
+    if (!c || (c.status !== 'retired' && c.status !== 'rejected')) continue;
+    delete weightsAfter[LEARNED_PREFIX + c.name];
+    if (a.name !== c.name) delete weightsAfter[LEARNED_PREFIX + a.name];
+    changes.push(`${c.name} stays ${c.status}: ${c.reason}`);
+  }
+  const restorable = target.active.filter(a => { const s = byId.get(a.id)?.status; return s !== 'retired' && s !== 'rejected'; });
+  const keep = new Set(restorable.map(a => a.id));
   // Older runs saved no scales; take each signal's from its record when the run lacks it.
-  const scales = new Map(candidates().filter(c => c.scale).map(c => [c.id, c.scale!]));
-  const active = target.active.map(a => a.scale || !scales.has(a.id) ? a : { ...a, scale: scales.get(a.id) });
+  const active = restorable.map(a => a.scale || !byId.get(a.id)?.scale ? a : { ...a, scale: byId.get(a.id)!.scale! });
   const out: LearningRun = { id: 'rollback-' + at, type: 'rollback', at, tradingDay: etDate(now), weightsBefore: prev?.weights ?? {},
-    weightsAfter: { ...target.weightsAfter }, active, signals: [], changes, restoredFrom: target.id };
+    weightsAfter, active, signals: [], changes, restoredFrom: target.id };
   transaction(() => {
     for (const c of candidates()) {
       if (keep.has(c.id) && c.status !== 'active') { changes.push(setStatus(c, 'active', note, at)); c.activeSince = etDate(now); }
