@@ -850,3 +850,49 @@ test('a saved sell fill does not settle an entry', async () => {
   assert.equal(actions.getOrder(p.id).status, 'unknown');
   assert.equal(state.getPositionSnapshot('AAPL'), undefined);
 });
+
+/** IBM 39 shares with a resting stop (stop-1 @ 241.84) + target (tp-1 @ 281) recorded and in the book. */
+function restingPair() {
+  held = [{ symbol: 'IBM', qty: 39, avgCost: 253.78, marketValue: 39 * 260 }];
+  state.openPositionSnapshot({ symbol: 'IBM', stopLevel: 241.84, takeProfitLevel: 281, stopOrderId: 'stop-1', takeProfitOrderId: 'tp-1' });
+  broker.getOpenOrders = async () => [
+    { id: 'stop-1', groupId: 'tp-1', symbol: 'IBM', side: 'sell', type: 'stop', qty: 39, filled: 0, stopPrice: 241.84 },
+    { id: 'tp-1', groupId: 'tp-1', symbol: 'IBM', side: 'sell', type: 'limit', qty: 39, filled: 0, limitPrice: 281 },
+  ];
+  const calls = { stop: [], target: [] };
+  broker.replaceStopOrder = async (id, level) => { calls.stop.push([id, level]); return { id: 'stop-2' }; };
+  broker.replaceTakeProfitOrder = async (id, level) => { calls.target.push([id, level]); return { id: 'tp-2' }; };
+  return calls;
+}
+
+test('moving only the stop of a resting pair replaces the stop and keeps the target id', async () => {
+  const { moveOcoTo } = require('../src/strategy/stopOrders');
+  const calls = restingPair();
+  const r = await moveOcoTo('IBM', 39, 245, 281);
+  assert.deepEqual(r, { ok: true, stopOrderId: 'stop-2', takeProfitOrderId: 'tp-1' });
+  assert.deepEqual(calls, { stop: [['stop-1', 245]], target: [] });
+  const snap = state.getPositionSnapshot('IBM');
+  assert.equal(snap.stopOrderId, 'stop-2'); assert.equal(snap.takeProfitOrderId, 'tp-1');
+});
+
+test('moving both legs of a resting pair saves both new broker ids', async () => {
+  const { moveOcoTo } = require('../src/strategy/stopOrders');
+  const calls = restingPair();
+  const r = await moveOcoTo('IBM', 39, 245, 275);
+  assert.deepEqual(r, { ok: true, stopOrderId: 'stop-2', takeProfitOrderId: 'tp-2' });
+  assert.deepEqual(calls, { stop: [['stop-1', 245]], target: [['tp-1', 275]] });
+  const snap = state.getPositionSnapshot('IBM');
+  assert.equal(snap.stopOrderId, 'stop-2'); assert.equal(snap.takeProfitOrderId, 'tp-2');
+});
+
+test('a refused target move keeps the already-moved stop id and does not pause trading', async () => {
+  const { moveOcoTo } = require('../src/strategy/stopOrders');
+  const { BrokerRejection } = require('../src/broker/errors');
+  restingPair();
+  broker.replaceTakeProfitOrder = async id => { throw new BrokerRejection(422, 'limit price refused', null, { method: 'PATCH', path: '/v2/orders/' + id }); };
+  const r = await moveOcoTo('IBM', 39, 245, 275);
+  assert.equal(r.ok, false);
+  const snap = state.getPositionSnapshot('IBM');
+  assert.equal(snap.stopOrderId, 'stop-2'); assert.equal(snap.takeProfitOrderId, 'tp-1');
+  assert.equal(state.getState().paused, false);
+});

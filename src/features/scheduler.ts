@@ -21,7 +21,7 @@
 import { collectAccount } from '../collect';
 import { isPresent, isUsable } from '../collect/types';
 import { logger } from '../core/logger';
-import { etDate, etNow, type MarketSession } from '../core/time';
+import { CLOSE_MIN, etDate, etNow, type MarketSession } from '../core/time';
 import { getPolicy } from '../policy/load';
 import type { Policy } from '../policy/types';
 import { getState, resetDailyState } from '../state/state';
@@ -155,6 +155,32 @@ export async function ensureDailyReset(now: Date = new Date()): Promise<boolean>
   return true;
 }
 
+/**
+ * Did the regular session just end, as far as this tick can tell?
+ *
+ * Two ways to say yes:
+ *  - a transition seen live: the previous tick was `open` and this one is not;
+ *  - the first tick after a (re)start (`last === null`), but ONLY when today's close has really
+ *    happened — a weekday with the ET clock at or after 16:00 (after-hours, or closed from
+ *    20:00). That catch-up is what makes a restart after the close reviewable at all.
+ *
+ * Without the clock check, a restart at 06:00 ET counted as "just closed": it published the
+ * day's review before the open and used up the day, so the real 16:00 review was skipped (and
+ * on a Friday the weekly review went out before the week's last session).
+ */
+export function sessionJustClosed(
+  last: MarketSession | null,
+  session: MarketSession,
+  now: Date = new Date(),
+): boolean {
+  if (session === 'open') return false;
+  if (last === 'open') return true;
+  if (last !== null) return false;
+  const { day, hours, minutes } = etNow(now);
+  if (day === 0 || day === 6) return false;
+  return hours * 60 + minutes >= CLOSE_MIN;
+}
+
 export class FeatureScheduler {
   private timer: ReturnType<typeof setTimeout> | null = null;
   private running = false;
@@ -247,12 +273,9 @@ export class FeatureScheduler {
    * that closed today land before the summary of the book that held them.
    */
   private async maybeReconcile(data: TickData): Promise<void> {
-    // A transition witnessed live, OR the very first tick this process makes while the market
-    // is already not open — the latter is what makes a restart after the close (or a same-day
-    // crash mid-transition) reviewable at all. Without it, `lastSession` starts `null`, a daemon
-    // that starts post-close never observes 'open' → non-open, and that session's review is
-    // lost outright with no catch-up.
-    const closing = (this.lastSession === 'open' || this.lastSession === null) && data.session !== 'open';
+    // A transition witnessed live, OR the very first tick after a restart once today's close has
+    // really happened (see `sessionJustClosed`). A restart before the open is not a close.
+    const closing = sessionJustClosed(this.lastSession, data.session);
     this.lastSession = data.session;
 
     if (!closing && Date.now() - this.lastReconcileAt < RECONCILE_INTERVAL_MS) return;

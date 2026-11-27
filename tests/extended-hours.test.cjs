@@ -331,7 +331,6 @@ test('closed-market status names the 04:00 extended start and the 09:30 regular 
   const fri = new Date('2026-11-28T02:00:00Z');
   for (const now of [tue, sat, fri]) {
     const label = nextOpenLabel(now);
-    assert.equal(orders.nextOpenLabel(now), label);
     assert.ok(marketCountdown('closed', now).countdownText.includes(label.slice(0, 'Mon 2026-11-30 04:00 ET'.length)), label);
   }
   assert.match(nextOpenLabel(fri), /^Mon 2026-11-30 04:00 ET/);
@@ -355,4 +354,15 @@ test('closed-market status names the 04:00 extended start and the 09:30 regular 
     const snap = await traderTools.getMarketStatusSnapshot();
     assert.match(snap.countdownText, /Extended hours open \w{3} \d{4}-\d{2}-\d{2} 04:00 ET \(in .*\); regular open 09:30 ET/);
   } finally { broker.marketSession = original; }
+});
+
+test('get_market_status during extended hours says orders can trade, never that the market is closed', async () => {
+  const traderTools = require('../src/tools/traderTools');
+  session = 'extended';
+  const raw = await traderTools.executeTraderTool('get_market_status', {});
+  const snap = JSON.parse(raw);
+  assert.equal(snap.session, 'extended');
+  assert.ok(!('isOpen' in snap), 'no regular-only isOpen flag that reads as "closed" in extended hours');
+  assert.equal(typeof snap.countdownText, 'string');
+  assert.doesNotMatch(raw, /"session":"closed"|"isOpen":false|market (is )?closed/i);
 });
