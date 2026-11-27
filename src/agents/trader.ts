@@ -475,14 +475,10 @@ async function buildAccountStatus(): Promise<string> {
 
   try {
     const market = await getMarketStatusSnapshot();
-    const untilClause = market.countdownText ? ` ${market.countdownText}`
-      : market.minutesUntilChange != null
-      ? ` ${market.minutesUntilChange}m to ${market.changeLabel}.`
-      : ` Next change: ${market.changeLabel}.`;
     const label = market.session === 'regular' ? 'OPEN'
       : market.session === 'extended' ? 'EXTENDED HOURS (entries and exits allowed; limit orders priced from the last trade)'
       : 'CLOSED (execute_entry and execute_exit are refused until the market opens and nothing is queued; protection stays at the broker. Record a planned exit with record_position_review and send it after the open)';
-    lines.push(`Market ${label} — ${market.etTime} ET.${untilClause}`);
+    lines.push(`Market ${label} — ${market.etTime} ET. ${market.countdownText}`);
   } catch (err: any) {
     lines.push(`Market clock unavailable this cycle (${err.message}). Retry with get_market_status.`);
   }
