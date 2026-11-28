@@ -50,6 +50,11 @@ export interface Concentration {
   grossDeployedPct: number;
   /** 100 − grossDeployedPct. Negative on margin — that is a real reading, not an error. */
   cashPct: number;
+  /**
+   * Held symbols with no market value at all (no fresh price and no broker value). When this
+   * is non-empty, grossDeployedPct is too low and must not be read as the invested share.
+   */
+  unvaluedSymbols: string[];
   maxWeightPct: number;
   maxWeightSymbol: string | null;
   /**
@@ -76,6 +81,21 @@ export interface Exposure extends Concentration {
 }
 
 /**
+ * Market value of one held position from a tick: qty × fresh price, else the broker's own
+ * market value (a stale quote after hours must not make a held stock count as $0), else
+ * undefined — unknown, which `concentration` reports in `unvaluedSymbols`.
+ */
+export function heldMarketValue(
+  qty: number,
+  price: number | null,
+  brokerMarketValue: number | null | undefined,
+): number | undefined {
+  if (price !== null && Number.isFinite(price)) return qty * price;
+  if (brokerMarketValue != null && Number.isFinite(brokerMarketValue)) return brokerMarketValue;
+  return undefined;
+}
+
+/**
  * Weight / HHI / sector arithmetic over an already-fetched book.
  *
  * Pure and synchronous by contract: callers on the 60s tick depend on it making no network
@@ -95,6 +115,7 @@ export function concentration(
       positions: [],
       grossDeployedPct: 0,
       cashPct: equity > 0 ? 100 : 0,
+      unvaluedSymbols: [],
       maxWeightPct: 0,
       maxWeightSymbol: null,
       hhi: 0,
@@ -178,6 +199,7 @@ export function concentration(
     positions: exposures,
     grossDeployedPct,
     cashPct: 100 - grossDeployedPct,
+    unvaluedSymbols: noValue.map(p => p.symbol),
     maxWeightPct,
     maxWeightSymbol,
     hhi,
