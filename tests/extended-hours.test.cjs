@@ -219,6 +219,41 @@ test('the calendar places extended hours, half days and holidays', async () => {
   } finally { http.alpacaTrading.get = get; calendar.resetCalendarCache(); }
 });
 
+test('the market countdown uses the calendar close times on a half day', async () => {
+  const { marketCountdown } = require('../src/core/time');
+  const half = { close: '13:00', extendedClose: '17:00' };
+  // 2026-11-27 (day after Thanksgiving): 16:00Z = 11:00 ET, 19:00Z = 14:00 ET.
+  assert.match(marketCountdown('regular', new Date('2026-11-27T16:00:00Z'), half).countdownText,
+    /^Regular close 13:00 ET \(in 2h 0m\); extended hours run to 17:00 ET\.$/);
+  assert.match(marketCountdown('extended', new Date('2026-11-27T19:00:00Z'), half).countdownText,
+    /trading closes 17:00 ET \(in 3h 0m\)/);
+  // A normal day with no calendar row keeps 16:00 / 20:00.
+  assert.match(marketCountdown('regular', new Date('2026-11-25T16:00:00Z'), {}).countdownText,
+    /^Regular close 16:00 ET \(in 5h 0m\); extended hours run to 20:00 ET\.$/);
+  assert.match(marketCountdown('extended', new Date('2026-11-25T22:00:00Z')).countdownText,
+    /trading closes 20:00 ET \(in 3h 0m\)/);
+
+  // The helper reads today's row from the cached calendar; no row → no times.
+  const http = require('../src/core/alpacaHttp');
+  const get = http.alpacaTrading.get;
+  let calls = 0;
+  http.alpacaTrading.get = async () => { calls++; return { data: [
+    { date: '2026-11-25', open: '09:30', close: '16:00', session_open: '0400', session_close: '2000' },
+    { date: '2026-11-27', open: '09:30', close: '13:00', session_open: '0400', session_close: '1700' },
+  ] }; };
+  try {
+    calendar.resetCalendarCache();
+    assert.deepEqual(await calendar.todaySessionTimes(new Date('2026-11-27T16:00:00Z')), half);
+    assert.equal(await calendar.venueSession(new Date('2026-11-27T16:00:00Z')), 'regular');
+    assert.equal(calls, 1);
+    calendar.resetCalendarCache();
+    assert.deepEqual(await calendar.todaySessionTimes(new Date('2026-11-26T16:00:00Z')), {});
+    http.alpacaTrading.get = async () => { throw new Error('down'); };
+    calendar.resetCalendarCache();
+    assert.deepEqual(await calendar.todaySessionTimes(new Date('2026-11-27T16:00:00Z')), {});
+  } finally { http.alpacaTrading.get = get; calendar.resetCalendarCache(); }
+});
+
 test('the heartbeat paces the trader through extended hours and goes quiet overnight', () => {
   const p = policy.getPolicy();
   const beat = s => heartbeatDetector.evaluate({ session: s, account: { positionCount: 1, dayPnLPct: 0, equity: 100000 }, positions: { AAPL: {} } }, p)[0];

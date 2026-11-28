@@ -19,6 +19,7 @@ import {
 // the decision maker, into `enterPosition`, where a second caller cannot skip them.
 import { dailyLossStatus } from '../strategy/riskManager';
 import { etNow, marketCountdown } from '../core/time';
+import { todaySessionTimes } from '../collect/marketCalendar';
 import { ackEvent, getPendingEvents, type AckDisposition } from '../features/eventBus';
 import { automationLevel } from '../core/automation';
 import { createOrder, pendingOrders, listOrders } from '../core/orders';
@@ -533,7 +534,7 @@ export async function getMarketStatusSnapshot(): Promise<MarketStatusSnapshot> {
   const now = new Date();
   const { day, timeStr } = etNow(now);
   const isWeekend = day === 0 || day === 6;
-  const { minutesUntilChange, changeLabel, countdownText } = marketCountdown(session, now);
+  const { minutesUntilChange, changeLabel, countdownText } = marketCountdown(session, now, await todaySessionTimes(now));
 
   return {
     session,

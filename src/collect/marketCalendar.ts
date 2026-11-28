@@ -133,6 +133,21 @@ export async function venueSession(now: Date = new Date()): Promise<VenueSession
   return 'closed';
 }
 
+/**
+ * Today's ET close times ("HH:MM") from the same cached calendar request `venueSession` uses —
+ * "13:00" / "17:00" on a half day. Empty when today has no row or the calendar is unreachable,
+ * so the caller falls back to 16:00 / 20:00; a clock line must not fail the cycle.
+ */
+export async function todaySessionTimes(now: Date = new Date()): Promise<{ close?: string; extendedClose?: string }> {
+  try {
+    const list = await sessions(now);
+    const today = list.find(s => s.date === etNow(now).date);
+    return today ? { close: today.close, extendedClose: today.extendedClose } : {};
+  } catch {
+    return {};
+  }
+}
+
 /** Test/probe seam. Drops the cache so a probe can exercise the fetch more than once. */
 export function resetCalendarCache(): void {
   cached = null;
