@@ -220,6 +220,12 @@ test('activity history includes durable decisions, action transitions and correc
   const proposal=entries.find(e=>e.record.orderId===action.id);
   assert.equal(proposal.status,'rejected');assert.equal(proposal.action.rejectReason,'Exposure too high');
   assert.deepEqual(proposal.transitions.map(e=>e.transition),['created','rejected']);
+  // The "Decision record" box shows only what the journal row holds; the order block shows the rest.
+  assert.equal(proposal.record.rationale,'History proposal');
+  for (const key of ['rationale','qty','executed','symbol']) assert.ok(!(key in proposal.own),`own leaves out ${key}`);
+  assert.equal(proposal.own.orderId,action.id);assert.ok('vetoRule' in proposal.own,'empty server-filled fields stay');
+  const holdEntry=entries.find(e=>e.record.id===hold.id);
+  assert.deepEqual(holdEntry.own,holdEntry.record);
   const fills=(await request('/api/activity-history?type=fill&q=HISTORY')).body.entries;
   assert.equal(fills.length,1);assert.equal(fills[0].record.execId,'history-exec.02');
   assert.equal(fills[0].record.qty,2);assert.equal(fills[0].record.fee,null);

@@ -990,14 +990,6 @@ function recordedFields(record) {
   }
   return list;
 }
-/** Fields the server copies into a decision from its order (FROM_ORDER in src/journal/journal.ts); the order block shows them. */
-const FROM_ORDER = ['symbol','rationale','triggerEventId','qty','price','intendedPrice','intendedStop','intendedTarget',
-  'atrAtEntry','brokerOrderId','orderStatus','requestedQty','filledQty','fillPrice','thesis','observationIds','contextVariant','policyHash','requestId','actorId'];
-/** A decision with an order, without the copies: only what the journal row itself holds. */
-function journalOwned(record) {
-  return Object.fromEntries(Object.entries(record).filter(([key]) => !FROM_ORDER.includes(key)
-    && !(key === 'executed' && (record.kind === 'entry' || record.kind === 'exit'))));
-}
 function historyDetail(entry) {
   const record = entry.record, fill = entry.type === 'fill', action = entry.action;
   const card = text('div','','history-detail');
@@ -1043,7 +1035,7 @@ function historyDetail(entry) {
     }
     details.append(timeline);
   }
-  details.append(text('h3',fill ? 'Broker fill' : 'Decision record'),recordedFields(action ? journalOwned(record) : record));
+  details.append(text('h3',fill ? 'Broker fill' : 'Decision record'),recordedFields(action ? entry.own : record));
   if (action) { const { history, ...order } = action; details.append(text('h3','Order & risk assessment'),recordedFields(order)); }
   card.append(details);
   return card;

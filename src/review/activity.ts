@@ -1,6 +1,6 @@
 import { listOrders } from '../core/orders';
 import type { Order } from '../state/state';
-import { readDecisions } from '../journal/journal';
+import { readDecisions, journalOwnFields } from '../journal/journal';
 import { readFills } from './fills';
 import { readAlertLog } from '../features/alertLog';
 import type { TriggerEvent } from '../features/eventBus';
@@ -33,6 +33,8 @@ export function activityHistory(opts: { type: string; query: string; offset: num
       ? record.actor === 'broker' && record.kind === 'exit' && confirmedExits.has(`${record.brokerOrderId}:${record.symbol}`) ? 'reconciled fill' : 'recorded outcome'
       : record.kind === 'hold' || record.kind === 'skip' ? 'no action' : 'recorded'),
     reason: record.rationale, record,
+    // What the journal row itself holds; for an order decision the order block shows the rest.
+    own: record.orderId ? journalOwnFields(record) : record,
     action: record.orderId ? actions.get(record.orderId) ?? null : null,
     transitions: record.orderId ? transitions.get(record.orderId) ?? [] : [],
   }));

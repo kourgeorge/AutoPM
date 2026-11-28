@@ -15,11 +15,19 @@ export function useEphemeralJournal(): void { ephemeral = true; }
 const FROM_ORDER = ['symbol', 'rationale', 'triggerEventId', 'qty', 'price', 'intendedPrice', 'intendedStop', 'intendedTarget',
   'atrAtEntry', 'brokerOrderId', 'orderStatus', 'requestedQty', 'filledQty', 'fillPrice', 'thesis', 'observationIds', 'contextVariant', 'policyHash', 'requestId', 'actorId'] as const;
 
+/**
+ * A decision that placed an order, without the fields it reads from that order: only what
+ * the journal row itself holds. Empty fields are kept. The dashboard's "Decision record" box uses it.
+ */
+export function journalOwnFields(record: Partial<DecisionRecord>): Partial<DecisionRecord> {
+  return Object.fromEntries(Object.entries(record).filter(([key]) => !(FROM_ORDER as readonly string[]).includes(key)
+    && !(key === 'executed' && ['entry', 'exit'].includes(record.kind!))));
+}
+
 /** What is written: no copies of the order, and no empty fields. */
 function stored(record: Partial<DecisionRecord>): Partial<DecisionRecord> {
-  const order = record.orderId != null;
-  return Object.fromEntries(Object.entries(record).filter(([key, value]) => value != null
-    && !(order && ((FROM_ORDER as readonly string[]).includes(key) || (key === 'executed' && ['entry', 'exit'].includes(record.kind!))))));
+  const own = record.orderId != null ? journalOwnFields(record) : record;
+  return Object.fromEntries(Object.entries(own).filter(([, value]) => value != null));
 }
 
 /** Fields every reader expects to see, null when the row leaves them out. */
