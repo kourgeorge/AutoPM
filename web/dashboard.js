@@ -173,8 +173,9 @@ messageInput.addEventListener('keydown',event=>{
 });
 
 // ── Conversation ───────────────────────────────────────────────────────────
-const speakers = { operator:'You', assistant:'Assistant', trader:'Trader', researcher:'Research', system:'System' };
-const roleLabel = role => ({ assistant:'Assistant', researcher:'Research' })[role] || 'Trader';
+// One display-name map for every agent; who() falls back to the raw role unless told otherwise.
+const agentName = { operator:'You', assistant:'Assistant', trader:'Trader', researcher:'Research', system:'System', unassigned:'Unassigned' };
+const who = (r, fallback = r) => agentName[r] || fallback;
 // Old research ran as a trader task in 'review_only' mode; new research is its own agent.
 const taskMode = r => r.role === 'researcher' ? 'Stock research · no trading tools' : r.mode === 'review_only' ? 'Assessment only · trading tools disabled' : 'Normal agent request';
 function entrySource(entry) {
@@ -187,7 +188,7 @@ function entrySource(entry) {
 }
 function messageMeta(entry, source) {
   const meta = text('div', '', 'message-meta');
-  meta.append(text('span', speakers[source] || source, 'message-author'));
+  meta.append(text('span', who(source), 'message-author'));
   const kind = entry.kind === 'alert' ? 'Alert' : entry.kind === 'log' ? (entry.level || 'Event')
     : entry.kind === 'chart' ? 'Chart' : source === 'system' ? 'Update' : '';
   if (kind) meta.append(text('span', kind, 'message-type'));
@@ -322,7 +323,7 @@ function liveEntry(entry, body) {
   row.dataset.seq=entry.seq;
   const source=entrySource(entry);row.dataset.source=source;
   const time=text('time',logClock.format(new Date(entry.at)));time.dateTime=entry.at;time.title=new Date(entry.at).toLocaleString();
-  const entity=text('span',speakers[source] || source,'activity-entity');entity.title=entity.textContent;
+  const entity=text('span',who(source),'activity-entity');entity.title=entity.textContent;
   const kind=entry.kind==='log'?(entry.level || 'LOG'):entry.kind==='operator'
     ? (/^\s*(?:\/\S+|(?:approve|reject)\b)/i.test(entry.text) ? 'COMMAND' : 'MESSAGE')
     : ({reply:'REPLY',chart:'CHART',alert:'ALERT'}[entry.kind] || entry.kind.toUpperCase());
@@ -434,7 +435,6 @@ function askAbout(question) {
 // ── Agent floor: one card per agent with its state, a plain sentence of what it is doing,
 // and a dot that travels between cards when one agent hands work to another. ──────────────
 const DESK_AGENTS = ['assistant','trader','researcher'];
-const deskWho = { assistant:'Assistant', trader:'Trader', researcher:'Research' };
 // What each tool call means to a person watching. Unknown tools fall back to their name.
 const toolPhrases = {
   get_account:'Checking cash and equity', get_positions:'Looking at your positions', get_open_orders:'Checking open orders',
@@ -534,7 +534,7 @@ function renderAgentFloor(s = status) {
       meta.dataset.key = metaKey;
       meta.replaceChildren(...view.meta.flatMap((part, i) => [...(i ? [' · '] : []), typeof part === 'string' ? part : text('code', part.code)]));
     }
-    el.setAttribute('aria-label', `${deskWho[agent]}: ${deskPill[view.state] || view.state}. ${view.doing}`);
+    el.setAttribute('aria-label', `${who(agent)}: ${deskPill[view.state] || view.state}. ${view.doing}`);
     const ring = el.querySelector('.desk-ring-progress');
     ring.style.strokeDashoffset = view.state === 'sleeping' && view.progress != null ? String(176 * (1 - view.progress)) : '';
   }
@@ -549,7 +549,7 @@ function renderHandoffs(list = []) {
   for (const h of list.slice().reverse()) {
     const label = h.symbol || (h.to === 'trader' ? 'your request' : 'a task');
     const before = known.get(h.id), finished = ['completed','failed','interrupted'].includes(h.status);
-    if (before === undefined && !finished) flyHandoff(h.from, h.to, h.to === 'researcher' ? `Research ${label}` : `${deskWho[h.to]}: ${label}`);
+    if (before === undefined && !finished) flyHandoff(h.from, h.to, h.to === 'researcher' ? `Research ${label}` : `${who(h.to)}: ${label}`);
     else if (before !== undefined && !['completed','failed','interrupted'].includes(before) && finished) flyHandoff(h.to, h.from, h.status === 'completed' ? `${label} done` : `${label} stopped`);
   }
 }
@@ -1163,8 +1163,8 @@ function requestOutcome(result) {
   const body=replyBody(result);body.classList.add('request-outcome');return body;
 }
 function renderRequests(list) {
-  renderReviewTable('agent-commands',list,7,command=>expandableRows(`request:${command.id}`,`Details for ${roleLabel(command.role)} request: ${command.text}`,
-    [recordTime(command.createdAt),roleLabel(command.role),command.actorId,text('span',taskProgress(command.status),'badge '+command.status),rowSummary(command.text),rowSummary(command.result || 'Awaiting outcome')],()=>{
+  renderReviewTable('agent-commands',list,7,command=>expandableRows(`request:${command.id}`,`Details for ${who(command.role, 'Trader')} request: ${command.text}`,
+    [recordTime(command.createdAt),who(command.role, 'Trader'),command.actorId,text('span',taskProgress(command.status),'badge '+command.status),rowSummary(command.text),rowSummary(command.result || 'Awaiting outcome')],()=>{
       const detail = text('div','','history-detail request-detail');
       detail.append(historyFacts([['Request',command.text],['Mode',taskMode(command)]]),requestOutcome(command.result));
       detail.append(uiButton('Open request trail: tools, decisions, orders and fills',()=>openAgentTask(command.id)));
@@ -1323,7 +1323,6 @@ $('bench-add').onsubmit = attempt(async event => {
 // ── AI usage ───────────────────────────────────────────────────────────────
 const tokenCount = n => n >= 1e6 ? `${(n / 1e6).toFixed(2)}M` : n >= 1e3 ? `${(n / 1e3).toFixed(1)}k` : String(n);
 const tokenCell = n => { const cell = text('span', tokenCount(n)); cell.title = `${n.toLocaleString()} tokens`; return cell; };
-const usageRole = role => ({ trader: 'Trader', assistant: 'Assistant', researcher: 'Research', unassigned: 'Unassigned' })[role] || role;
 let usageDay = null;
 async function loadUsage() {
   const days = $('usage-days').value, u = await api('llm-usage' + (days ? '?days=' + days : ''));
@@ -1338,7 +1337,7 @@ async function loadUsage() {
   $('usage-summary').replaceChildren(...cells.map(([label, value]) => { const cell = text('div', ''); cell.append(text('span', label), text('strong', String(value))); return cell; }));
   $('usage-caveats').replaceChildren(...[...u.caveats, ...Object.keys(u.byModel).length ? [`Models: ${Object.entries(u.byModel).map(([m, t]) => `${m} (${tokenCount(t.inputTokens + t.outputTokens)})`).join(', ')}.`] : []].map(c => text('li', c)));
   const agents = Object.entries(u.byAgent).sort((a, b) => (b[1].inputTokens + b[1].outputTokens) - (a[1].inputTokens + a[1].outputTokens));
-  rows('usage-agents', agents, ([role, t]) => [usageRole(role), t.calls.toLocaleString(), tokenCell(t.inputTokens), tokenCell(t.outputTokens),
+  rows('usage-agents', agents, ([role, t]) => [who(role), t.calls.toLocaleString(), tokenCell(t.inputTokens), tokenCell(t.outputTokens),
     tokenCell(t.inputTokens + t.outputTokens), total ? `${((t.inputTokens + t.outputTokens) / total * 100).toFixed(1)}%` : '—', String(t.failed)]);
   const peak = Math.max(1, ...u.days.map(d => d.inputTokens + d.outputTokens));
   const agentTokens = (d, role) => d.byAgent[role] ? tokenCell(d.byAgent[role].inputTokens + d.byAgent[role].outputTokens) : '—';
@@ -1358,7 +1357,7 @@ async function loadUsageDay(day) {
   const { requests } = await api('llm-usage/day?day=' + day);
   $('usage-day-title').textContent = `Requests on ${day}`;
   $('usage-day-panel').hidden = false;
-  rows('usage-requests', requests, r => [new Date(r.firstAt).toLocaleTimeString(), usageRole(r.role), String(r.calls), tokenCell(r.inputTokens), tokenCell(r.outputTokens),
+  rows('usage-requests', requests, r => [new Date(r.firstAt).toLocaleTimeString(), who(r.role), String(r.calls), tokenCell(r.inputTokens), tokenCell(r.outputTokens),
     tokenCell(r.inputTokens + r.outputTokens), rowSummary(r.task || '—'), r.status || '—', r.requestId ? uiButton('Open', () => openAgentTask(r.requestId)) : '—']);
 }
 $('usage-days').onchange = attempt(loadUsage);
@@ -2167,7 +2166,7 @@ async function openAgentTask(id) {
     const data=await api(`agent-requests/${encodeURIComponent(id)}`);
     if(token!==inspectorLoad || !$('record-inspector').open)return;
     parent.replaceChildren();const r=data.request;
-    parent.append(historyFacts([['Request ID',r.id],['Agent',roleLabel(r.role)],['Started by',r.actorId],['Progress',taskProgress(r.status)],['Created',savedTime(r.createdAt)],['Mode',taskMode(r)]]));
+    parent.append(historyFacts([['Request ID',r.id],['Agent',who(r.role, 'Trader')],['Started by',r.actorId],['Progress',taskProgress(r.status)],['Created',savedTime(r.createdAt)],['Mode',taskMode(r)]]));
     if(r.parentId)parent.append(uiButton(`Parent request: ${r.parentId}`,()=>openAgentTask(r.parentId)));
     // The outcome is what the operator came for, so it leads; the standing instruction folds away.
     const instruction=document.createElement('details');instruction.className='request-instruction';
