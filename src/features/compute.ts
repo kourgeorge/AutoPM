@@ -32,7 +32,7 @@ import { computeMeanReversionSignals } from '../strategy/meanReversion';
 import { reversalFilter, type ReversalFilter } from '../strategy/reversal';
 import { getCachedFundamentals } from '../collect/fundamentals';
 import { getCachedSectors } from '../collect/sectorCache';
-import { concentration } from '../strategy/exposure';
+import { concentration, heldMarketValue } from '../strategy/exposure';
 import {
   getPositionSnapshot,
   getState,
@@ -53,6 +53,11 @@ export interface PositionData {
   symbol: string;
   qty: number;
   price: number | null;
+  /**
+   * The broker's own market value for the position, when it reported one. Used for the
+   * invested share when `price` is stale/missing, so a held stock never counts as $0.
+   */
+  marketValue?: number | null;
   /** True when the price feed was stale or missing. */
   stale: boolean;
   staleReason: string | null;
@@ -298,6 +303,7 @@ function buildPositionData(
     quoteAsOf: isUsable(price) ? price.asOf : null,
     qty: pos.qty,
     price: spot,
+    marketValue: Number.isFinite(pos.marketValue as number) ? (pos.marketValue as number) : null,
     stale,
     staleReason,
     entryPrice,
@@ -495,7 +501,7 @@ export function computeTick(
     symbol: pd.symbol,
     qty: pd.qty,
     avgCost: pd.entryPrice,
-    marketValue: pd.price === null ? undefined : pd.qty * pd.price,
+    marketValue: heldMarketValue(pd.qty, pd.price, pd.marketValue),
   }));
   const accountData = buildAccountData(raw.account, held.length, state.startOfDayEquity);
   if (accountData.dayPnLPct != null && accountData.dayPnLPct <= -p.risk.maxDailyLossPct * 100) updateState({ dailyLossHalted: true });
@@ -514,7 +520,9 @@ export function computeTick(
       : pct(equityPeak - accountData.equity, equityPeak);
 
   const portfolio: PortfolioData = {
-    grossDeployedPct: accountData.equity === null ? null : shape.grossDeployedPct,
+    // Unknown (null), never a too-low number: a held stock with no price and no broker value
+    // would otherwise read as cash and push the trader to buy on a fully invested account.
+    grossDeployedPct: accountData.equity === null || shape.unvaluedSymbols.length > 0 ? null : shape.grossDeployedPct,
     maxWeightPct: shape.maxWeightPct,
     maxWeightSymbol: shape.maxWeightSymbol,
     hhi: shape.hhi,

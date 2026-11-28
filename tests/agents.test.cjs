@@ -485,6 +485,27 @@ test('a tick with unreadable equity reports the invested share as unknown, not 0
   assert.equal(computeTick(raw(10000), p).portfolio.grossDeployedPct, 10);
 });
 
+test('a stale price on a held stock uses the broker market value for the invested share', () => {
+  const { computeTick } = from('features/compute'), { investmentGap } = from('strategy/investment');
+  const at = new Date().toISOString(), old = new Date(Date.now() - 10 * 60_000).toISOString();
+  const ok = value => ({ value, source: 'alpaca', fetchedAt: at, asOf: at });
+  const raw = (marketValue, quote) => ({ collectedAt: at,
+    positions: ok([{ symbol: 'AAPL', qty: 300, avgEntryPrice: 190, marketValue, currentPrice: 200 }]),
+    account: ok({ equity: 100000, cash: 40000, buyingPower: 40000 }),
+    openOrders: ok([]), prices: new Map([['AAPL', quote]]), bars: new Map() });
+  const p = policy.getPolicy();
+  const fresh = ok(200), stale = { ...ok(200), asOf: old, stale: true };
+  assert.equal(computeTick(raw(60000, fresh), p).portfolio.grossDeployedPct, 60);
+  const staleTick = computeTick(raw(60000, stale), p);
+  assert.equal(staleTick.positions.AAPL.price, null, 'the stale quote is not used as a price');
+  assert.equal(staleTick.portfolio.grossDeployedPct, 60, 'broker market value fills in for the stale price');
+  assert.notEqual(investmentGap(p, staleTick.portfolio.grossDeployedPct)?.belowFloor, true);
+  // No price and no broker value: unknown, not 0%, and no floor warning.
+  const unknown = computeTick(raw(undefined, stale), p);
+  assert.equal(unknown.portfolio.grossDeployedPct, null);
+  assert.equal(investmentGap(p, unknown.portfolio.grossDeployedPct), null);
+});
+
 test('below the investment target, fitting scan candidates need a decision and the flat heartbeat speeds up', async () => {
   const rd = from('journal/reviewDecisions'), lastTick = from('features/lastTick'), { heartbeatDetector } = from('features/detectors/heartbeat');
   const base = policy.getPolicy();

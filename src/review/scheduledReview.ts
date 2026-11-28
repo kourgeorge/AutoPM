@@ -47,7 +47,7 @@ import type { TickData } from '../features/compute';
 import { publishDiscrete, type EvidenceValue, type TriggerEvent } from '../features/eventBus';
 import type { Position } from '../broker/IBroker';
 import type { Policy } from '../policy/types';
-import { concentration } from '../strategy/exposure';
+import { concentration, heldMarketValue } from '../strategy/exposure';
 import { getCachedSectors } from '../collect/sectorCache';
 import { getState, updateState } from '../state/state';
 
@@ -63,7 +63,9 @@ function pct(n: number): string {
 /**
  * The book as `concentration` wants it, from the tick that observed the close.
  *
- * `marketValue` is left UNDEFINED where the price is missing, never reconstructed from
+ * Where the tick's price is stale/missing, the broker's own market value for the position is
+ * used instead (a stale quote after hours must not make a held stock count as $0).
+ * `marketValue` is left UNDEFINED only where neither is known, never reconstructed from
  * `entryPrice`. `Position.marketValue` is optional in `IBroker` precisely so this case has
  * somewhere honest to go: `concentration` raises a caveat naming the affected symbols and
  * says the weights understate the book. A value invented from the entry price would instead
@@ -79,7 +81,7 @@ function bookOf(tick: TickData): Position[] {
     symbol: p.symbol,
     qty: p.qty,
     avgCost: p.entryPrice,
-    marketValue: p.price === null ? undefined : p.qty * p.price,
+    marketValue: heldMarketValue(p.qty, p.price, p.marketValue),
   }));
 }
 
@@ -123,6 +125,8 @@ export function publishPortfolioReview(
     // `?? NaN` rather than `?? 0`: zero equity is a reading someone could act on, and an
     // unknown one is not. `concentration` treats both as uncomputable and says so in a caveat.
     const shape = concentration(book, tick.account.equity ?? NaN, getCachedSectors(Object.keys(tick.positions)));
+    // A held stock with no value at all makes the deployed share too low, so say "unknown".
+    const invested = shape.unvaluedSymbols.length > 0 ? null : shape.grossDeployedPct;
 
     // The one thing in a book that is unambiguously wrong rather than a matter of judgement:
     // a position the machine is not watching a level for. Cheap to spot, and TRADER.md already
@@ -139,8 +143,8 @@ export function publishPortfolioReview(
       positionCount: book.length,
       equity: tick.account.equity ?? 'unknown',
       dayPnLPct: tick.account.dayPnLPct === null ? 'unknown' : +tick.account.dayPnLPct.toFixed(2),
-      grossDeployedPct: +shape.grossDeployedPct.toFixed(1),
-      cashPct: +shape.cashPct.toFixed(1),
+      grossDeployedPct: invested === null ? 'unknown' : +invested.toFixed(1),
+      cashPct: invested === null ? 'unknown' : +shape.cashPct.toFixed(1),
       maxWeightPct: +shape.maxWeightPct.toFixed(1),
       maxWeightSymbol: shape.maxWeightSymbol ?? 'none',
       hhi: +shape.hhi.toFixed(3),
@@ -165,7 +169,7 @@ export function publishPortfolioReview(
     const headline =
       book.length === 0
         ? `${scope === 'weekly' ? 'Weekly' : 'Daily'} portfolio review — flat at the close, ${pct(shape.cashPct)} cash`
-        : `${scope === 'weekly' ? 'Weekly' : 'Daily'} portfolio review — ${book.length} position(s), ${pct(shape.grossDeployedPct)} deployed, largest ${shape.maxWeightSymbol} at ${pct(shape.maxWeightPct)}, HHI ${shape.hhi.toFixed(2)}` +
+        : `${scope === 'weekly' ? 'Weekly' : 'Daily'} portfolio review — ${book.length} position(s), ${invested === null ? 'unknown share' : pct(invested)} deployed, largest ${shape.maxWeightSymbol} at ${pct(shape.maxWeightPct)}, HHI ${shape.hhi.toFixed(2)}` +
           (unstopped.length > 0 ? `, ${unstopped.length} with NO STOP` : '');
 
     // `publishDiscrete`, not `processHits`: this is already an edge. There is no level to
