@@ -162,6 +162,17 @@ export function nextOpenLabel(now: Date = new Date()): string {
   return `${weekday} ${date} ${hhmm(PRE_OPEN_MIN)} ET (regular hours ${hhmm(OPEN_MIN)} ET; later if that day is a market holiday)`;
 }
 
+/** Today's ET close times from the venue calendar, "HH:MM". */
+export interface SessionTimes {
+  close?: string;
+  extendedClose?: string;
+}
+
+function toMinutes(v: string | undefined): number | undefined {
+  const m = typeof v === 'string' ? /^(\d{2}):(\d{2})$/.exec(v) : null;
+  return m ? Number(m[1]) * 60 + Number(m[2]) : undefined;
+}
+
 export interface MarketCountdown {
   minutesUntilChange: number | null;
   changeLabel: string;
@@ -173,22 +184,29 @@ export interface MarketCountdown {
  * What the market clock counts down to. `session` is the broker's answer (it knows holidays);
  * the times come from the clock. Closed → the next 04:00 start plus the 09:30 regular open;
  * premarket → the 09:30 regular open; after-hours → the 20:00 close of trading;
- * regular → the 16:00 close.
+ * regular → the 16:00 close. `times` carries today's calendar close times (a half day closes
+ * 13:00 / 17:00 ET); a missing time falls back to 16:00 / 20:00.
  */
-export function marketCountdown(session: 'regular' | 'extended' | 'closed', now: Date = new Date()): MarketCountdown {
+export function marketCountdown(
+  session: 'regular' | 'extended' | 'closed',
+  now: Date = new Date(),
+  times: SessionTimes = {},
+): MarketCountdown {
   const { hours, minutes } = etNow(now);
   const etMinutes = hours * 60 + minutes;
+  const closeMin = toMinutes(times.close) ?? CLOSE_MIN;
+  const postCloseMin = toMinutes(times.extendedClose) ?? POST_CLOSE_MIN;
   if (session === 'regular') {
-    const left = CLOSE_MIN - etMinutes;
-    return { minutesUntilChange: left, changeLabel: 'market close', countdownText: `Regular close ${hhmm(CLOSE_MIN)} ET (in ${formatCountdown(left)}); extended hours run to ${hhmm(POST_CLOSE_MIN)} ET.` };
+    const left = closeMin - etMinutes;
+    return { minutesUntilChange: left, changeLabel: 'market close', countdownText: `Regular close ${hhmm(closeMin)} ET (in ${formatCountdown(left)}); extended hours run to ${hhmm(postCloseMin)} ET.` };
   }
   if (session === 'extended') {
     if (etMinutes < OPEN_MIN) {
       const left = OPEN_MIN - etMinutes;
       return { minutesUntilChange: left, changeLabel: 'regular open', countdownText: `Premarket; regular open ${hhmm(OPEN_MIN)} ET (in ${formatCountdown(left)}).` };
     }
-    const left = Math.max(0, POST_CLOSE_MIN - etMinutes);
-    return { minutesUntilChange: left, changeLabel: 'close of trading', countdownText: `After-hours; trading closes ${hhmm(POST_CLOSE_MIN)} ET (in ${formatCountdown(left)}).` };
+    const left = Math.max(0, postCloseMin - etMinutes);
+    return { minutesUntilChange: left, changeLabel: 'close of trading', countdownText: `After-hours; trading closes ${hhmm(postCloseMin)} ET (in ${formatCountdown(left)}).` };
   }
   const next = nextTradingStart(now);
   const holiday = '; later if that day is a market holiday';
