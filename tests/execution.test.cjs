@@ -414,6 +414,55 @@ test('a pair whose stop was accepted before the target failed keeps the stop id'
   assert.equal(state.getState().paused,true);
 });
 
+/** A $100 stop recorded as 's' and resting at the broker, for the moveStopTo tests. */
+function restingStopAt100() {
+  held=[{symbol:'AAPL',qty:2,avgCost:100,marketValue:200}];
+  state.openPositionSnapshot({symbol:'AAPL',stopLevel:100,stopOrderId:'s'});
+  broker.getOpenOrders=async()=>[{id:'s',symbol:'AAPL',side:'sell',type:'stop',qty:2,filled:0,stopPrice:100}];
+}
+
+test('moving a stop to the level it already rests at succeeds without a replace', async () => {
+  const { moveStopTo }=require('../src/strategy/stopOrders');
+  restingStopAt100();
+  let replaced=0;
+  broker.replaceStopOrder=async()=>{replaced++;return {id:'s2'};};
+  assert.deepEqual(await moveStopTo('AAPL',2,100),{ok:true,brokerOrderId:'s'});
+  assert.equal(replaced,0);
+  assert.equal(state.getPositionSnapshot('AAPL').stopOrderId,'s');
+});
+
+test('a broker "order parameters are not changed" refusal counts as a successful move', async () => {
+  const { moveStopTo }=require('../src/strategy/stopOrders');
+  const { BrokerRejection }=require('../src/broker/errors');
+  restingStopAt100();
+  broker.replaceStopOrder=async(id,level)=>{throw new BrokerRejection(422,'order parameters are not changed',null,{kind:'replace',symbol:'AAPL',orderId:id,stopPrice:level});};
+  assert.deepEqual(await moveStopTo('AAPL',2,101),{ok:true,brokerOrderId:'s'});
+  assert.equal(state.getPositionSnapshot('AAPL').stopOrderId,'s');
+});
+
+test('a recorded stop missing from the broker is refused as not confirmed and its id is kept', async () => {
+  const { moveStopTo }=require('../src/strategy/stopOrders');
+  restingStopAt100();
+  broker.getOpenOrders=async()=>[];
+  let replaced=0;
+  broker.replaceStopOrder=async()=>{replaced++;return {id:'s2'};};
+  const r=await moveStopTo('AAPL',2,101);
+  assert.equal(r.ok,false);
+  assert.match(r.reason,/not confirmed/);
+  assert.equal(replaced,0);assert.equal(placed,0);
+  assert.equal(state.getPositionSnapshot('AAPL').stopOrderId,'s');
+});
+
+test('moving a stop with no recorded stop places a new one and saves its id', async () => {
+  const { moveStopTo }=require('../src/strategy/stopOrders');
+  held=[{symbol:'AAPL',qty:2,avgCost:100,marketValue:200}];
+  state.openPositionSnapshot({symbol:'AAPL',stopLevel:100});
+  broker.placeOrder=async()=>{placed++;return {id:'new-stop'};};
+  assert.deepEqual(await moveStopTo('AAPL',2,100),{ok:true,brokerOrderId:'new-stop'});
+  assert.equal(placed,1);
+  assert.equal(state.getPositionSnapshot('AAPL').stopOrderId,'new-stop');
+});
+
 test('pending exits keep their baseline across multiple protection sweeps', async () => {
   const { sweepStops }=require('../src/strategy/stopOrders');
   state.openPositionSnapshot({symbol:'AAPL',stopLevel:95,stopOrderId:'our-stop'});
