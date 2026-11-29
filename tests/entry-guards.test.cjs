@@ -115,3 +115,85 @@ test('a cached recession regime halves the size: 10 requested, 5 allowed', async
   regime.getCachedRegime = () => ({ regime: 'recession', confidence: 'high' });
   assert.equal((await orders.validateEntry(signal, 10)).regimeQty, 5);
 });
+
+// ── Daily-loss halt ─────────────────────────────────────────────────────────────
+// The halt is a flag in state, set by the tick (computeTick) or by validateEntry itself, and
+// cleared only by the next ET day's ensureDailyReset. Start of day 100,000, limit 3%.
+const { computeTick } = require('../src/features/compute');
+const brokerSource = require('../src/collect/brokerSource');
+const { ensureDailyReset } = require('../src/features/scheduler');
+const withDailyLimit = () => {
+  const p = policy.getPolicy();
+  policy.useEphemeralPolicy({ ...p, risk: { ...p.risk, maxDailyLossPct: 0.03 } });
+};
+const tickAt = equity => {
+  const at = new Date().toISOString(), ok = value => ({ value, source: 'alpaca', fetchedAt: at, asOf: at });
+  return computeTick({ collectedAt: at, positions: ok([]), account: ok({ equity, cash: equity, buyingPower: equity }),
+    openOrders: ok([]), prices: new Map(), bars: new Map() }, policy.getPolicy());
+};
+
+test('daily loss: a tick at -3.1% (96,900 of 100,000) sets dailyLossHalted', () => {
+  withDailyLimit();
+  tickAt(96_900);
+  assert.equal(state.getState().dailyLossHalted, true);
+});
+
+test('daily loss: a tick at -2.5% (97,500) does not set dailyLossHalted', () => {
+  withDailyLimit();
+  tickAt(97_500);
+  assert.equal(state.getState().dailyLossHalted, false);
+});
+
+test('daily loss: after a -3.1% tick, an entry at -2.5% (bounced) is still refused as daily_loss_breached', async () => {
+  withDailyLimit();
+  tickAt(96_900);
+  account = { ...account, equity: 97_500, previousCloseEquity: 100_000 };
+  await assert.rejects(() => orders.validateEntry(signal, 10), refusedWith('daily_loss_breached'));
+});
+
+test('daily loss: without the halt flag, an entry at -2.5% passes', async () => {
+  withDailyLimit();
+  account = { ...account, equity: 97_500, previousCloseEquity: 100_000 };
+  assert.equal((await orders.validateEntry(signal, 10)).regimeQty, 10);
+});
+
+test('daily loss: an entry check at -3.1% refuses as daily_loss_breached and sets the halt itself', async () => {
+  withDailyLimit();
+  account = { ...account, equity: 96_900 };
+  await assert.rejects(() => orders.validateEntry(signal, 10), refusedWith('daily_loss_breached'));
+  assert.equal(state.getState().dailyLossHalted, true);
+});
+
+// Pins today's edge: compute.ts halts at `<=` the limit, dailyLossStatus breaches only `<` it.
+// (97,000 - 100,000) / 100,000 * 100 is exactly -3 in floating point, as is -0.03 * 100.
+test('daily loss exactly -3.00%: the tick halts (<= limit)', () => {
+  withDailyLimit();
+  tickAt(97_000);
+  assert.equal(state.getState().dailyLossHalted, true);
+});
+
+test('daily loss exactly -3.00%: the entry check alone lets it through (< limit) and sets no halt', async () => {
+  withDailyLimit();
+  account = { ...account, equity: 97_000 };
+  assert.equal((await orders.validateEntry(signal, 10)).regimeQty, 10);
+  assert.equal(state.getState().dailyLossHalted, false);
+});
+
+test('daily loss: the next ET day\'s ensureDailyReset clears the halt and the -2.5% entry passes again', async () => {
+  withDailyLimit();
+  tickAt(96_900);
+  assert.equal(state.getState().dailyLossHalted, true);
+  const original = brokerSource.collectAccount;
+  // 08:00 ET on 2026-03-02 (before the open, so the new baseline is current equity).
+  const nextDay = new Date('2026-03-02T13:00:00.000Z');
+  state.updateState({ lastResetDate: '2026-03-01' });
+  account = { ...account, equity: 97_500, previousCloseEquity: 97_500 };
+  brokerSource.collectAccount = async () => ({ value: account, source: 'alpaca', asOf: nextDay.toISOString(), fetchedAt: nextDay.toISOString(), stale: false });
+  try {
+    assert.equal(await ensureDailyReset(nextDay), true);
+  } finally {
+    brokerSource.collectAccount = original;
+  }
+  assert.equal(state.getState().dailyLossHalted, false);
+  assert.equal((await orders.validateEntry(signal, 10)).regimeQty, 10);
+});
