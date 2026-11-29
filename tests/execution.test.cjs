@@ -235,6 +235,75 @@ test('an exit is still refused when a resting sell cannot be cancelled and is st
   assert.equal(snap.takeProfitOrderId, undefined);
 });
 
+/**
+ * Runs an automatic exit for 2 AAPL against a resting stop 'stop-1'. The cancel removes the stop
+ * from the book and then runs `duringCancel`, the change that lands between cancel and sell.
+ * Returns the order and every placeOrder request made during the exit.
+ */
+async function exitWithChangeDuringCancel(duringCancel) {
+  held = [{ symbol: 'AAPL', qty: 2, marketValue: 200 }];
+  state.openPositionSnapshot({ symbol: 'AAPL', stopLevel: 95, stopOrderId: 'stop-1' });
+  let book = [{ id: 'stop-1', symbol: 'AAPL', side: 'sell', type: 'stop', qty: 2, filled: 0, stopPrice: 95 }];
+  const requests = [];
+  broker.getOpenOrders = async () => book;
+  broker.placeOrder = async req => { placed++; requests.push(req); return { id: 'stop-new' }; };
+  broker.cancelOrder = async id => { book = book.filter(o => o.id !== id); duringCancel(); };
+  const validate = orders.validateExit;
+  orders.validateExit = async () => ({ pos: held[0], sellQty: 2, price: 100, pnl: 0, session: 'open', actorId: 'system' });
+  try {
+    const p = actions.createOrder({ kind: 'exit', symbol: 'AAPL', venue: 'paper', params: { qty: 2 }, reason: 'test', timeoutMs: 60000, automatic: true });
+    await executor.sweepOrders();
+    return { order: actions.getOrder(p.id), requests };
+  } finally { orders.validateExit = validate; }
+}
+
+/** The guard rule the journal recorded for an order's outcome (every order has a journal row). */
+function vetoRuleOf(orderId) {
+  return journal.readDecisions().find(r => r.id === 'order-' + orderId)?.vetoRule;
+}
+
+test('an exit whose shares shrink during the stop cancel sends no sell and fails as position_changed', async () => {
+  const r = await exitWithChangeDuringCancel(() => { held = [{ symbol: 'AAPL', qty: 1, marketValue: 100 }]; });
+  assert.equal(placed, 0, 'no sell for more shares than are held');
+  assert.equal(r.order.status, 'failed', JSON.stringify(r.order.result));
+  assert.match(r.order.result.error, /Position changed during cancellation/);
+  assert.equal(vetoRuleOf(r.order.id), 'position_changed');
+  assert.equal(state.getPositionSnapshot('AAPL').stopOrderId, undefined, 'the cancelled stop is not kept as protection');
+});
+
+test('after a position_changed exit, the next protection sweep re-arms a stop for the shares left', async () => {
+  const { sweepStops } = require('../src/strategy/stopOrders');
+  const r = await exitWithChangeDuringCancel(() => { held = [{ symbol: 'AAPL', qty: 1, marketValue: 100 }]; });
+  assert.equal(r.order.status, 'failed');
+  await sweepStops();
+  assert.equal(r.requests.length, 1, 'exactly one new order: the stop');
+  assert.equal(r.requests[0].side, 'sell');
+  assert.equal(r.requests[0].type, 'stop');
+  assert.equal(r.requests[0].qty, 1);
+  assert.equal(r.requests[0].stopPrice, 95);
+  assert.equal(state.getPositionSnapshot('AAPL').stopOrderId, 'stop-new');
+});
+
+test('a scheduler exit paused during the stop cancel sends no sell and fails, not unknown', async () => {
+  const r = await exitWithChangeDuringCancel(() => { state.updateState({ paused: true }); });
+  assert.equal(placed, 0, 'no sell after the pause');
+  assert.equal(r.order.status, 'failed', JSON.stringify(r.order.result));
+  assert.match(r.order.result.error, /Trading paused during cancellation/);
+  assert.equal(vetoRuleOf(r.order.id), 'paused_before_submission');
+  assert.equal(state.getPositionSnapshot('AAPL').stopOrderId, undefined);
+});
+
+test('after a paused_before_submission exit, the protection sweep re-arms the full stop', async () => {
+  const { sweepStops } = require('../src/strategy/stopOrders');
+  const r = await exitWithChangeDuringCancel(() => { state.updateState({ paused: true }); });
+  assert.equal(r.order.status, 'failed');
+  await sweepStops();
+  assert.equal(r.requests.length, 1, 'exactly one new order: the stop');
+  assert.equal(r.requests[0].type, 'stop');
+  assert.equal(r.requests[0].qty, 2);
+  assert.equal(state.getPositionSnapshot('AAPL').stopOrderId, 'stop-new');
+});
+
 test('the stop lock stays held until its last holder finishes', async () => {
   const { withStopLock, isStopLocked } = require('../src/strategy/stopOrders');
   let releaseFirst, releaseSecond;
