@@ -411,6 +411,98 @@ test('shadow trial false-pass rate: a no-skill signal is rarely promoted, a real
   assert.ok(skill >= 0.6, `real-skill promoted ${skill}`);
 });
 
+// Bars on every weekday from `start`, with `drop` (YYYY-MM-DD list) left out like holidays.
+function weekdayMarket(stocks, days, start = Date.UTC(2015, 0, 5)) {
+  const bars = new Map();
+  for (let s = 0; s < stocks; s++) {
+    const series = [];
+    for (let t = start; series.length < days; t += 86_400_000) {
+      const wd = new Date(t).getUTCDay();
+      if (wd === 0 || wd === 6) continue;
+      series.push({ t: new Date(t).toISOString(), o: 100, h: 101, l: 99, c: 100 + s, v: 1e6 });
+    }
+    bars.set(s === 0 ? 'SPY' : 'S' + s, series);
+  }
+  return bars;
+}
+
+test('two runs a day apart sample the same every-fifth days, except at the edges', () => {
+  const full = weekdayMarket(3, 1200);
+  const slice = (a, b) => new Map([...full].map(([s, xs]) => [s, xs.slice(a, b)]));
+  // The next day's run: one bar more at the end, and (the fetch window slides) one fewer at the start.
+  for (const [a, b] of [[slice(0, 1199), slice(0, 1200)], [slice(0, 1199), slice(1, 1200)], [slice(0, 1150), slice(3, 1153)]]) {
+    const ua = evaluate.buildUniverse(a), ub = evaluate.buildUniverse(b);
+    const grid = u => u.dates.filter(d => evaluate.isSparse(u, d));
+    const lo = ub.dates[0] > ua.dates[0] ? ub.dates[0] : ua.dates[0], hi = ua.dates.at(-1);
+    const inside = ds => ds.filter(d => d >= lo && d <= hi);
+    const ga = inside(grid(ua)), gb = inside(grid(ub));
+    assert.ok(ga.length > 200, `grid days ${ga.length}`);
+    assert.deepEqual(ga, gb);
+    // The sparse (not daily) sample days agree too, apart from the daily stretch at the end moving on.
+    const sparse = u => u.sampleDates.filter(d => !d.daily).map(d => d.date);
+    const sa = sparse(ua), sb = sparse(ub);
+    const common = sa.filter(d => d >= lo && d <= sb.at(-1) && d >= sb[0]);
+    assert.ok(common.length > 100);
+    assert.deepEqual(common, sb.filter(d => d >= lo && d <= sa.at(-1) && d >= sa[0]));
+  }
+  // The grid is five trading days apart.
+  const u = evaluate.buildUniverse(full), idx = u.dates.map((d, i) => evaluate.isSparse(u, d) ? i : -1).filter(i => i >= 0);
+  assert.ok(idx.slice(1).every((i, k) => i - idx[k] === evaluate.HORIZON));
+});
+
+test('no-skill weight churn: a built-in signal with no edge changes weight only a few times a year', () => {
+  const loop = from('learning/loop');
+  const { HORIZON, gridPhase, stats } = evaluate;
+  const r = rng(4242);
+  const gauss = () => { let u = 0; while (!u) u = r(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * r()); };
+  // A trading calendar: weekdays, with about nine holidays a year left out.
+  const cal = [];
+  for (let t = Date.UTC(2008, 0, 7); cal.length < 2520 + 300; t += 86_400_000) {
+    const wd = new Date(t).getUTCDay();
+    if (wd !== 0 && wd !== 6 && r() > 9 / 261) cal.push(new Date(t).toISOString().slice(0, 10));
+  }
+  const D = 2520, RUNS = 250, TRIALS = 60, WINDOW = 60;
+  // A no-skill daily IC: overlapping five-day returns, so HORIZON days in a row share noise; spread 0.15.
+  const icSeries = () => {
+    const e = Array.from({ length: cal.length + HORIZON }, () => gauss() * 0.15 / Math.sqrt(HORIZON));
+    return cal.map((_, i) => e.slice(i, i + HORIZON).reduce((a, x) => a + x, 0));
+  };
+  const row = ic => ({ ic, up: null, spread: 0 });
+  // One year of daily runs, as the loop does them: builtInStep, then the drift cap.
+  const year = (onGrid, main, etf) => {
+    let w = 1, moves = 0; const past = [];
+    for (let run = 0; run < RUNS; run++) {
+      const dates = cal.slice(run, run + D), last = dates[D - 1];
+      const examStart = `${Number(last.slice(0, 4)) - 2}${last.slice(4)}`, phase = gridPhase(dates);
+      const learn = [], exam = [], etfExam = [];
+      for (let i = WINDOW; i < D - HORIZON - 1; i++) {
+        if (!onGrid(i, phase)) continue;
+        const g = run + i;
+        if (dates[i] < examStart) learn.push(row(main[g])); else { exam.push(row(main[g])); etfExam.push(row(etf[g])); }
+      }
+      const rep = { name: 'X', periods: { learn: stats(learn), exam: stats(exam) }, etfOnly: { exam: stats(etfExam) } };
+      const proposed = loop.builtInStep(rep, w).proposed;
+      const next = loop.capDrift('X', proposed, past, w).weight;
+      past.push({ type: 'run', weightsBefore: { X: w } }); if (past.length > 40) past.shift();
+      if (Math.abs(next - w) > 0.005) moves++;
+      w = next;
+    }
+    return moves;
+  };
+  // Measured with this seed: fixed grid 3.4 changes a year, the old rule 7.8; the cap sits between.
+  const CHURN_CAP = 5.5;
+  let fixed = 0, rotating = 0;
+  for (let k = 0; k < TRIALS; k++) {
+    const main = icSeries(), etf = icSeries();
+    fixed += year((i, phase) => (i + phase) % HORIZON === 0, main, etf);
+    rotating += year(i => (D - 1 - i) % HORIZON === 0, main, etf);  // the old rule, counted back from the last bar
+  }
+  fixed /= TRIALS; rotating /= TRIALS;
+  console.log(`weight changes per signal-year: fixed grid ${fixed.toFixed(2)}, old rotating grid ${rotating.toFixed(2)}`);
+  assert.ok(fixed <= CHURN_CAP, `fixed grid: ${fixed} weight changes a year`);
+  assert.ok(rotating > CHURN_CAP, `the old rule should fail this cap: ${rotating}`);
+});
+
 test('a learned signal is centred with its learning-period median before it enters the composite', () => {
   storage.useEphemeralStorage();
   const { computeSignals } = from('strategy/signals');

@@ -88,3 +88,36 @@ test('after the open with zero equity the reset is deferred and lastResetDate st
     'a zero baseline must not advance lastResetDate, otherwise nothing retries the reset');
   assert.equal(state.getState().startOfDayEquity, 111_111, 'the stale baseline is left untouched');
 });
+
+// The daily-loss halt (dailyLossHalted) lasts the rest of the ET day; only this reset clears it.
+test('the next ET day\'s reset clears the daily-loss halt', async () => {
+  state.useEphemeralState({ startOfDayEquity: 100_000, lastResetDate: YESTERDAY, dailyLossHalted: true });
+  accountReply = account(AT_0800_ET, { equity: 97_500, cash: 97_500, buyingPower: 97_500 });
+
+  assert.equal(await ensureDailyReset(AT_0800_ET), true);
+  assert.equal(state.getState().dailyLossHalted, false);
+});
+
+test('a second reset on the same ET day leaves the daily-loss halt set', async () => {
+  state.useEphemeralState({ startOfDayEquity: 100_000, lastResetDate: TODAY, dailyLossHalted: true });
+  accountReply = account(AT_1000_ET, { equity: 97_500, cash: 97_500, buyingPower: 97_500 });
+
+  assert.equal(await ensureDailyReset(AT_1000_ET), false);
+  assert.equal(state.getState().dailyLossHalted, true, 'a bounce later the same day must not lift the halt');
+});
+
+test('a deferred reset (unreadable account) leaves the daily-loss halt set', async () => {
+  state.useEphemeralState({ startOfDayEquity: 100_000, lastResetDate: YESTERDAY, dailyLossHalted: true });
+  accountReply = { value: null, error: 'account endpoint 503', source: 'alpaca', fetchedAt: AT_0800_ET.toISOString() };
+
+  assert.equal(await ensureDailyReset(AT_0800_ET), false);
+  assert.equal(state.getState().dailyLossHalted, true);
+});
+
+test('a deferred reset (zero equity) leaves the daily-loss halt set', async () => {
+  state.useEphemeralState({ startOfDayEquity: 100_000, lastResetDate: YESTERDAY, dailyLossHalted: true });
+  accountReply = account(AT_1000_ET, { equity: 0, cash: 0, buyingPower: 0 });
+
+  assert.equal(await ensureDailyReset(AT_1000_ET), false);
+  assert.equal(state.getState().dailyLossHalted, true);
+});
