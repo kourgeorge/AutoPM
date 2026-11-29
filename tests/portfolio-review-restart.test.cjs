@@ -82,3 +82,20 @@ test('sessionJustClosed: the live open -> not-open transition is unchanged', () 
   assert.equal(sessionJustClosed(null, 'closed', et('02:00')), false);
   assert.equal(sessionJustClosed(null, 'open', et('11:00')), false);
 });
+
+test('unknown equity: the review says the invested and cash shares are unknown, not 0% / 100% (T-106)', () => {
+  const now = et('17:00');
+  const tick = {
+    ...tickAt(now),
+    positions: {
+      AAPL: { symbol: 'AAPL', qty: 10, entryPrice: 100, price: 110, marketValue: 1100, stopLevel: 95 },
+    },
+    account: { equity: null, dayPnLPct: null },
+  };
+  const events = publishPortfolioReview(tick, getPolicy(), now);
+  assert.equal(events.length, 1);
+  const { evidence, headline } = events[0];
+  assert.equal(evidence.grossDeployedPct, 'unknown');
+  assert.equal(evidence.cashPct, 'unknown');
+  assert.match(headline, /unknown share deployed/);
+});

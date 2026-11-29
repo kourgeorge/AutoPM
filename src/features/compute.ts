@@ -522,7 +522,7 @@ export function computeTick(
   const portfolio: PortfolioData = {
     // Unknown (null), never a too-low number: a held stock with no price and no broker value
     // would otherwise read as cash and push the trader to buy on a fully invested account.
-    grossDeployedPct: accountData.equity === null || shape.unvaluedSymbols.length > 0 ? null : shape.grossDeployedPct,
+    grossDeployedPct: shape.investedPct,
     maxWeightPct: shape.maxWeightPct,
     maxWeightSymbol: shape.maxWeightSymbol,
     hhi: shape.hhi,

@@ -125,8 +125,9 @@ export function publishPortfolioReview(
     // `?? NaN` rather than `?? 0`: zero equity is a reading someone could act on, and an
     // unknown one is not. `concentration` treats both as uncomputable and says so in a caveat.
     const shape = concentration(book, tick.account.equity ?? NaN, getCachedSectors(Object.keys(tick.positions)));
-    // A held stock with no value at all makes the deployed share too low, so say "unknown".
-    const invested = shape.unvaluedSymbols.length > 0 ? null : shape.grossDeployedPct;
+    // Unknown equity, or a held stock with no value at all, makes the deployed share
+    // untrustworthy, so say "unknown" (the same rule the tick uses).
+    const invested = shape.investedPct;
 
     // The one thing in a book that is unambiguously wrong rather than a matter of judgement:
     // a position the machine is not watching a level for. Cheap to spot, and TRADER.md already
@@ -144,7 +145,7 @@ export function publishPortfolioReview(
       equity: tick.account.equity ?? 'unknown',
       dayPnLPct: tick.account.dayPnLPct === null ? 'unknown' : +tick.account.dayPnLPct.toFixed(2),
       grossDeployedPct: invested === null ? 'unknown' : +invested.toFixed(1),
-      cashPct: invested === null ? 'unknown' : +shape.cashPct.toFixed(1),
+      cashPct: invested === null ? 'unknown' : +(100 - invested).toFixed(1),
       maxWeightPct: +shape.maxWeightPct.toFixed(1),
       maxWeightSymbol: shape.maxWeightSymbol ?? 'none',
       hhi: +shape.hhi.toFixed(3),
@@ -168,7 +169,7 @@ export function publishPortfolioReview(
     // portfolio review is for, and `concentration([])` returns a coherent reading of it.
     const headline =
       book.length === 0
-        ? `${scope === 'weekly' ? 'Weekly' : 'Daily'} portfolio review — flat at the close, ${pct(shape.cashPct)} cash`
+        ? `${scope === 'weekly' ? 'Weekly' : 'Daily'} portfolio review — flat at the close, ${invested === null ? 'unknown share' : pct(100 - invested)} cash`
         : `${scope === 'weekly' ? 'Weekly' : 'Daily'} portfolio review — ${book.length} position(s), ${invested === null ? 'unknown share' : pct(invested)} deployed, largest ${shape.maxWeightSymbol} at ${pct(shape.maxWeightPct)}, HHI ${shape.hhi.toFixed(2)}` +
           (unstopped.length > 0 ? `, ${unstopped.length} with NO STOP` : '');
 

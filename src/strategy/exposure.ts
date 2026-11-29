@@ -55,6 +55,11 @@ export interface Concentration {
    * is non-empty, grossDeployedPct is too low and must not be read as the invested share.
    */
   unvaluedSymbols: string[];
+  /**
+   * The invested share you may trust: grossDeployedPct when equity is known and every holding
+   * has a value, else null (unknown). Unknown must never read as 0% invested / 100% cash.
+   */
+  investedPct: number | null;
   maxWeightPct: number;
   maxWeightSymbol: string | null;
   /**
@@ -116,6 +121,7 @@ export function concentration(
       grossDeployedPct: 0,
       cashPct: equity > 0 ? 100 : 0,
       unvaluedSymbols: [],
+      investedPct: Number.isFinite(equity) ? 0 : null,
       maxWeightPct: 0,
       maxWeightSymbol: null,
       hhi: 0,
@@ -200,6 +206,7 @@ export function concentration(
     grossDeployedPct,
     cashPct: 100 - grossDeployedPct,
     unvaluedSymbols: noValue.map(p => p.symbol),
+    investedPct: Number.isFinite(equity) && noValue.length === 0 ? grossDeployedPct : null,
     maxWeightPct,
     maxWeightSymbol,
     hhi,
