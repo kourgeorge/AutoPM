@@ -57,9 +57,37 @@ export interface Universe {
   bars: Map<string, Bar[]>;
   index: Map<string, Map<string, number>>;  // symbol -> date -> bar index
   sampleDates: { date: string; daily: boolean; up: boolean | null }[];
+  gridPhase: number;                        // dates[i] is on the every-fifth-day grid when (i + gridPhase) % HORIZON === 0
 }
 
 const day = (b: Bar) => b.t.slice(0, 10);
+
+/** The fixed day the every-fifth-day grid is counted from (a Monday). */
+const GRID_ANCHOR = '2000-01-03';
+/** Weekdays (Mon–Fri) from GRID_ANCHOR up to, not including, `date`; negative before it. */
+function weekdaysFromAnchor(date: string): number {
+  const n = Math.round((Date.parse(date) - Date.parse(GRID_ANCHOR)) / 86_400_000);
+  const weeks = Math.floor(n / 7), rem = n - weeks * 7;
+  return weeks * 5 + Math.min(rem, 5);
+}
+
+/**
+ * Where the every-fifth-day grid sits in `dates`: dates[i] is a sample day when
+ * (i + phase) % HORIZON === 0. The grid is counted in trading days from a fixed reference day
+ * whose position is set by its weekday count from GRID_ANCHOR — not from the last bar and not
+ * from dates[0], which both move every day — so two runs a day apart score the same days.
+ * The reference day is the first trading day of the first full calendar year in `dates`, so it
+ * only changes (and the grid may shift, by the holidays of the year dropped) when the start of
+ * the history crosses into a new year: about once a year instead of every day.
+ * Exported for tests only.
+ */
+export function gridPhase(dates: string[]): number {
+  if (!dates.length) return 0;
+  const nextYear = `${Number(dates[0].slice(0, 4)) + 1}-01-01`;
+  let ref = dates.findIndex(d => d >= nextYear);
+  if (ref < 0) ref = 0;
+  return (((weekdaysFromAnchor(dates[ref]) - ref) % HORIZON) + HORIZON) % HORIZON;
+}
 
 export function buildUniverse(bars: Map<string, Bar[]>): Universe {
   const spy = bars.get('SPY') ?? [...bars.values()].sort((a, b) => b.length - a.length)[0] ?? [];
@@ -72,11 +100,12 @@ export function buildUniverse(bars: Map<string, Bar[]>): Universe {
   const closes = spy.map(b => b.c);
   const up = (i: number) => i < 200 ? null : closes[i] > closes.slice(i - 199, i + 1).reduce((a, c) => a + c, 0) / 200;
   const sampleDates: Universe['sampleDates'] = [];
+  const phase = gridPhase(dates);
   for (let i = WINDOW; i < dates.length - HORIZON - 1; i++) {
     const daily = i >= dates.length - DAILY_DAYS - HORIZON - 1;
-    if ((dates.length - 1 - i) % HORIZON === 0 || daily) sampleDates.push({ date: dates[i], daily, up: up(i) });
+    if ((i + phase) % HORIZON === 0 || daily) sampleDates.push({ date: dates[i], daily, up: up(i) });
   }
-  return { dates, examStart, symbols: [...bars.keys()], bars, index, sampleDates };
+  return { dates, examStart, symbols: [...bars.keys()], bars, index, sampleDates, gridPhase: phase };
 }
 
 /** Next open → close HORIZON days later, as a fraction; null when the bars are not there. */
@@ -239,10 +268,10 @@ export function scoreScale(u: Universe, sc: Scored, k: number): ScoreScale | nul
   return { median: r3(m)!, spread: r(median(xs.map(x => Math.abs(x - m))), 4)! };
 }
 
-/** Whether a date is on the every-fifth-day grid (daily dates in the last year are a superset). */
-function isSparse(u: Universe, date: string): boolean {
+/** Whether a date is on the every-fifth-day grid (daily dates in the last year are a superset). Exported for tests only. */
+export function isSparse(u: Universe, date: string): boolean {
   const i = u.dates.indexOf(date);
-  return i >= 0 && (u.dates.length - 1 - i) % HORIZON === 0;
+  return i >= 0 && (i + u.gridPhase) % HORIZON === 0;
 }
 
 /** How alike two signals' scores are over every stock-day both scored (-1..+1). */
