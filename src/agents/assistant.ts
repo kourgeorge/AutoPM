@@ -33,9 +33,11 @@ import { TRADER_TOOL_DEFINITIONS, executeTraderTool } from '../tools/traderTools
 import { toolKind } from '../tools/toolKinds';
 import { CHART_TOOL_DEFINITIONS, executeChartTool } from '../tools/chartTools';
 import type { ChatMessage, ToolDefinition } from '../core/types';
+import { DECISION_REVIEW_TOOL, toolGetDecisionReview } from '../review/decisionReview';
 
 /** Read helpers and action/relay tools owned by the assistant. */
 const ASSISTANT_OWN_TOOLS: ToolDefinition[] = [
+  DECISION_REVIEW_TOOL as ToolDefinition,
   {
     name: 'get_strategy_settings',
     description: 'Read a concise explanation of the current saved account strategy: risk profile, risk per trade, annualized volatility target, minimum reward:risk, capital and concentration limits, daily entry halt, approvals, allowed symbols and entry rules. Includes a ready-to-use plain-language summary and consistently scaled percentages. Read this afresh whenever the operator asks about settings or proposes a change; do not use an older conversation or the shipped defaults. This is read-only and does not fetch market data or activate anything.',
@@ -200,7 +202,7 @@ function requestTrace(requestId: string): string {
  */
 export const ASSISTANT_TOOL_NAMES = [
   'get_account', 'get_requests', 'get_lessons', 'get_orders', 'get_positions', 'get_open_orders',
-  'get_market_status', 'get_pending_events', 'get_journal', 'get_pnl', 'get_scorecard', 'get_benchmark',
+  'get_market_status', 'get_pending_events', 'get_journal', 'get_decision_review', 'get_pnl', 'get_scorecard', 'get_benchmark',
   'get_price_stats', 'get_macro_regime', 'get_signals', 'get_signal_scorecard', 'get_watchlist_scan', 'get_correlation',
   'get_exposure', 'get_calendar', 'get_fundamentals', 'get_strategy_settings', 'get_state',
   'get_request_trace', 'get_app_endpoints', 'read_app', 'send_to_trader', 'request_research', 'get_policy_playbook',
@@ -236,6 +238,7 @@ Use send_to_trader only when the operator wants the trader's own judgement or as
 You cannot approve or reject orders waiting for approval; the operator does that in the account controls. You can save strategy settings changes with update_trading_settings, except approval/automation settings.
 A one-off instruction you carry out yourself. A lasting settings change is saved with update_trading_settings.
 To explain why a position was entered or exited, read get_orders for that symbol (includeDecided), then get_request_trace with the order's requestId: say who started the request, the stated reason, and whether the turn shows evidence for it. If the recorded reason contradicts the action — a hold sentence on a sell, "operator-directed" when the scheduler started it, or no reason at all — say so plainly; do not present it as a deliberate decision.
+For any "why didn't you / why did you" question about the trader's decisions (entries not taken, exits, holds), call get_decision_review for the window first: it reads the whole journal and gives exact counts, the trader's full reasons, guard blocks apart from the trader's own declines, and repeated reasons by theme. Answer from it; do not guess from a partial get_journal page.
 get_state shows pause, account and outstanding orders. get_journal explains decisions, newest kept when trimmed; get_scorecard reports closed-trade statistics; get_benchmark supplies verified account performance. Raw equity growth is not investment return.
 Read get_strategy_settings afresh before describing current settings or suggesting a change. Its summary is the presentation baseline; use its correctly scaled values, not remembered defaults or old conversation results.
 For a general settings question, lead with the saved profile, then group risk controls, investment limits and approvals into short labeled lines or bullets. Include the allowed symbols in a full overview. Answer a narrow question using just the relevant settings. Avoid raw JSON, YAML keys, revision hashes and Markdown tables; the account chat displays plain text.
@@ -377,6 +380,10 @@ export class AssistantAgent {
       if (!result.ok) return JSON.stringify(result);
       const snapshot = getPolicySnapshot();
       return JSON.stringify({ ...result, saved: summarizeStrategy(snapshot.policy, snapshot.hash) });
+    }
+
+    if (name === 'get_decision_review') {
+      try { return toolGetDecisionReview(input); } catch (err: any) { return JSON.stringify({ error: err.message }); }
     }
 
     if (CHART_TOOL_NAMES.has(name)) {
