@@ -30,7 +30,7 @@ import { getPolicy } from '../policy/load';
 import type { ToolDefinition } from '../core/types';
 import { LEARNING_ETFS, LEARNING_UNIVERSE, loadUniverse } from './history';
 import { computeOutcomes, pnlAfterCosts, type TradeOutcome } from '../review/ledger';
-import { buildUniverse, rankCorrelation, recentStats, report, requiredT, scoreBuiltIns, scoreScale, scoreSignals, similarity, HORIZON, MIN_STOCKS, type SignalReport, type PeriodStats, type Scored, type Universe } from './evaluate';
+import { buildUniverse, passShare, rankCorrelation, recentStats, report, requiredT, scoreBuiltIns, scoreScale, scoreSignals, similarity, HORIZON, MIN_STOCKS, type SignalReport, type PeriodStats, type Scored, type Universe } from './evaluate';
 import { compileSignal, checkCode, WINDOW } from './sandbox';
 import { LEARNED_PREFIX, SandboxedSignal, type ScoreScale } from '../signals/sandboxed';
 
@@ -163,6 +163,21 @@ function etfDisagrees(main: number | null, etf: number | null): string | null {
   if (main !== null && etf !== null && etf !== 0 && Math.sign(etf) === Math.sign(main)) return null;
   if (etf === null) return `there is no ETF-only exam figure to check its exam IC ${main} against (the main figure may be helped by the stock list being today's winners)`;
   return `on the ETFs alone its exam IC is ${etf}, which does not have the same sign as the main exam IC ${main} (the main figure may come only from the stock list being today's winners)`;
+}
+/** The most the share of stock-days passing compositeMin may change (relative) in one run. */
+export const GATE_MAX_SHIFT = 0.2;
+/**
+ * How the built-in weight step moves the entry gate: the share of last-year stock-days with a
+ * composite at least `min`, under the old and the new weights. `held` when it moved by more
+ * than GATE_MAX_SHIFT. Null when nothing moved or there is nothing to measure.
+ */
+export function gateShift(sc: Scored, oldW: number[], newW: number[], names: string[], min: number): { before: number; after: number; held: boolean; text: string } | null {
+  const mk = (ws: number[]) => Object.fromEntries(names.map((n, i) => [n, ws[i]]));
+  const before = passShare(sc, mk(oldW), min), after = passShare(sc, mk(newW), min);
+  if (before === null || after === null || oldW.every((w, i) => w === newW[i])) return null;
+  const rel = Math.abs(after - before) / Math.max(before, 0.01), held = rel > GATE_MAX_SHIFT;
+  const pct = (x: number) => `${(x * 100).toFixed(1)}%`;
+  return { before, after, held, text: `entry gate: ${pct(before)} of last-year stock-days reached compositeMin ${min} under the old weights, ${pct(after)} under the new${held ? `; that is more than ${GATE_MAX_SHIFT * 100}% apart, so the built-in weight step was held` : ''}` };
 }
 function step(from: number, to: number): number {
   return round2(from + clamp(to - from, -MAX_STEP, MAX_STEP));
@@ -317,6 +332,16 @@ export async function runLearning(opts: { propose?: boolean; refresh?: boolean; 
       }
     }
     setWeight(r.name, before, proposed, why, r.periods.exam);
+  }
+  // The entry gate must not drift: if the new built-in weights change how many stock-days
+  // reach compositeMin by more than GATE_MAX_SHIFT (relative), the whole step is held.
+  const gate = gateShift(builtScored, builtIns.map(r => prev?.weights?.[r.name] ?? 1), builtIns.map(r => weights[r.name]), builtIns.map(r => r.name), policy.strategy.compositeMin);
+  if (gate) {
+    changes.push(gate.text);
+    if (gate.held) for (const r of builtIns) {
+      const before = prev?.weights?.[r.name] ?? 1, row = rows.find(x => x.name === r.name)!;
+      weights[r.name] = before; row.after = before; row.reason += '; step held: it would move the entry gate too much';
+    }
   }
   const active = all.filter(c => c.status === 'active');
   for (const c of active) {

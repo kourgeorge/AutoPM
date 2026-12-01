@@ -25,7 +25,7 @@ import { publishDiscrete, type EvidenceValue, type TriggerEvent } from '../featu
 import { decision, recordDecision } from '../journal/journal';
 import type { Policy } from '../policy/types';
 import { getState, updateState } from '../state/state';
-import { computeOutcomes, type TradeOutcome } from './ledger';
+import { computeOutcomes, pnlAfterCosts, type TradeOutcome } from './ledger';
 
 /**
  * How many closed trades to spell out in the evidence.
@@ -40,7 +40,7 @@ function money(n: number): string {
   return `${n >= 0 ? '+' : '-'}$${Math.abs(n).toFixed(2)}`;
 }
 
-function describe(o: TradeOutcome): EvidenceValue {
+export function describe(o: TradeOutcome): EvidenceValue {
   return {
     symbol: o.symbol,
     qty: o.qty,
@@ -56,6 +56,9 @@ function describe(o: TradeOutcome): EvidenceValue {
     intendedStop: o.intendedStop ?? 'not recorded',
     policyVersion: o.policyVersion ?? 'unknown',
     unexplained: o.unexplained,
+    // So a lesson that steered this trade can be judged by what the trade did.
+    lessonsCited: [...new Set([...(o.lessonsCited ?? []), ...(o.exitLessonsCited ?? [])])],
+    pnlAfterFees: +pnlAfterCosts(o).toFixed(2),
     // Ready to cite as write_lesson evidence.
     entryDecisionId: o.entryDecisionId ?? 'not recorded',
     exitDecisionId: o.exitDecisionId ?? 'not recorded',

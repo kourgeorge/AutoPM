@@ -582,8 +582,8 @@ async function refresh() {
   refreshing = true;
   try {
     const review = view === 'review', performance = view === 'performance';
-    const [s,p,a,e,f,c,l,sc,w] = await Promise.all([api('status'),api('positions'),api('orders?status=all'),api('equity-history'),api(`feed?after=${cursor}&limit=200`),
-      review ? api('agent-commands') : null, review ? api('lessons') : null, performance ? api('scorecard' + ($('score-days').value ? '?days=' + $('score-days').value : '')) : null,
+    const [s,p,a,e,f,c,l,lo,sc,w] = await Promise.all([api('status'),api('positions'),api('orders?status=all'),api('equity-history'),api(`feed?after=${cursor}&limit=200`),
+      review ? api('agent-commands') : null, review ? api('lessons') : null, review ? api('lesson-outcomes').catch(()=>null) : null, performance ? api('scorecard' + ($('score-days').value ? '?days=' + $('score-days').value : '')) : null,
       api('watchlist').catch(()=>({watchlist:[],lastTickAt:null,error:'Watchlist unavailable'}))]);
     status = s;
     configureConversationClear(s);
@@ -603,7 +603,7 @@ async function refresh() {
     floorApprovals = a.orders.filter(o => o.status === 'pending').length;
     renderAgentFloor(s);
     renderHandoffs(s.handoffs);
-    if (review) { renderRequests(c.commands); renderLessons(l.lessons); }
+    if (review) { renderRequests(c.commands); lessonRecords = new Map(((lo && lo.lessons) || []).map(o => [o.lessonId,o])); renderLessons(l.lessons); }
     if (performance) { renderScorecard(sc); loadBenchmark().catch(e => notice(e.message)); }
     if (view === 'activity') await loadHistory();
     if (view === 'usage') await loadUsage();
@@ -1188,14 +1188,21 @@ async function loadBrokerBook() {
     o.status]);
   if (!list.length) { const row = text('tr',''), cell = text('td', book.available ? 'No orders are resting at the broker.' : '—','table-empty'); cell.colSpan = 6; row.append(cell); $('broker-book-rows').append(row); }
 }
+let lessonRecords = new Map();
+function lessonRecord(lesson) {
+  const c = (lessonRecords.get(lesson.id) || {}).cited;
+  if (!c || !c.trades) return '';
+  const avg = c.avgReturnPct == null ? '' : `, avg ${c.avgReturnPct >= 0 ? '+' : '−'}${Math.abs(c.avgReturnPct)}% after fees`;
+  return `cited on ${c.trades} closed trade${c.trades === 1 ? '' : 's'}, ${c.wins} win${c.wins === 1 ? '' : 's'}${avg}${c.trades < 5 ? ' (too few to tell)' : ''}`;
+}
 const lessonKind = lesson => ({stock:'About a stock',behaviour:'Own behaviour',mistake:'Mistake'})[lesson.category || 'behaviour'];
 function renderLessons(list) {
   // Keep unsaved edits intact even if focus moves away during a background refresh.
   if (dirtyLessons.size || $('lesson-list').contains(document.activeElement)) return;
   renderReviewTable('lesson-list',list,6,lesson=>expandableRows(`lesson:${lesson.id}`,`Details for lesson: ${lesson.text}`,
-    [recordTime(lesson.at),text('span',lesson.active ? 'Active' : lesson.replacedBy ? 'Replaced' : 'Retired','badge '+(lesson.active ? 'executed' : '')),rowSummary(`${lessonKind(lesson)}${lesson.symbol ? ' · '+lesson.symbol : ''} — ${lesson.text}`),lesson.evidenceIds.length ? `${lesson.evidenceIds.length} decision${lesson.evidenceIds.length === 1 ? '' : 's'}` : 'Operator observation',lesson.actorId || '—'],()=>{
+    [recordTime(lesson.at),text('span',lesson.active ? 'Active' : lesson.replacedBy ? 'Replaced' : 'Retired','badge '+(lesson.active ? 'executed' : '')),rowSummary(`${lessonKind(lesson)}${lesson.symbol ? ' · '+lesson.symbol : ''} — ${lesson.text}${lessonRecord(lesson) ? ' ('+lessonRecord(lesson)+')' : ''}`),lesson.evidenceIds.length ? `${lesson.evidenceIds.length} decision${lesson.evidenceIds.length === 1 ? '' : 's'}` : 'Operator observation',lesson.actorId || '—'],()=>{
       const detail = text('div','','history-detail');
-      detail.append(historyFacts([['Kind',lessonKind(lesson)],['Stock',lesson.symbol || '—']]));
+      detail.append(historyFacts([['Kind',lessonKind(lesson)],['Stock',lesson.symbol || '—'],['Trade record',lessonRecord(lesson) || 'Not cited on a closed trade yet']]));
       detail.append(text('h3','Lesson'),text('p',lesson.text),text('h3','Supporting evidence'));
       if (lesson.evidenceIds.length) { const links = text('div','','record-links');links.append(...lesson.evidenceIds.map(historyReference));detail.append(links); }
       else detail.append(text('p','No journal decisions linked.'));
