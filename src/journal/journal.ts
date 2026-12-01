@@ -3,7 +3,7 @@ import { getPolicy, getPolicyHash } from '../policy/load';
 import type { DecisionInput, DecisionRecord } from './types';
 import type { Order } from '../state/state';
 import { canonicalSymbol } from '../core/symbols';
-import { appendRecord, readRecord, saveRecord, listRecords, transaction } from '../core/storage';
+import { appendRecord, readRecord, readRecords, saveRecord, listRecords, transaction } from '../core/storage';
 import { agentContext, assertAgentActive } from '../core/agentContext';
 import { getLastTick } from '../features/lastTick';
 import { lessonLinks } from './lessonUse';
@@ -62,12 +62,20 @@ export function signalsNow(symbol: string | null | undefined): Record<string, nu
   return Object.keys(scores).length ? scores : undefined;
 }
 
+/** Id of the newest learning run or rollback: the one whose weights are in force now. Undefined when none. */
+export function currentLearningRunId(): string | undefined {
+  try { return readRecords<{ id?: string }>('learning-runs', 1)[0]?.id; } catch { return undefined; }
+}
+
 export function recordDecision(input: DecisionInput, id: string = crypto.randomUUID()): DecisionRecord {
   assertAgentActive();
   const context = agentContext.getStore();
   if (input.kind === 'entry' && input.signalsAtEntry === undefined) {
     const symbol = input.symbol ?? (input.orderId && !ephemeral ? readRecord<Order>('orders', input.orderId)?.symbol : undefined);
     input = { ...input, signalsAtEntry: signalsNow(symbol) };
+  }
+  if (input.kind === 'entry' && input.learningRunId === undefined) {
+    input = { ...input, learningRunId: currentLearningRunId() };
   }
   if (input.lessonsShown === undefined && input.lessonsCited === undefined) {
     const order = input.orderId && !ephemeral ? readRecord<Order>('orders', input.orderId) : undefined;

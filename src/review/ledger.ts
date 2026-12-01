@@ -71,6 +71,8 @@ export interface TradeOutcome {
   policyVersion: number | null;
   /** Each signal's score for this symbol when the entry was journalled; null on older entries. */
   signalsAtEntry: Record<string, number> | null;
+  /** The learning run whose weights were in force at entry; null on older entries. */
+  learningRunId: string | null;
   /** Lessons in the entry's cycle context, and those its reason cited; null when not tracked. */
   lessonsShown: string[] | null;
   lessonsCited: string[] | null;
@@ -290,6 +292,7 @@ function assemble(
     triggerEventId:   entryDecision?.triggerEventId ?? null,
     policyVersion:    entryDecision?.policyVersion ?? null,
     signalsAtEntry:   entryDecision?.signalsAtEntry ?? null,
+    learningRunId:    entryDecision?.learningRunId ?? null,
     lessonsShown:     entryDecision?.lessonsShown ?? null,
     lessonsCited:     entryDecision?.lessonsCited ?? null,
     exitLessonsCited: exitDecision?.lessonsCited ?? null,

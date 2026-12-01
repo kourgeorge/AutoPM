@@ -92,6 +92,11 @@ export interface BacktestConfig {
    * learned signals. The AI path's dossier still reads the live set.
    */
   learning?: SignalSetup;
+  /**
+   * Walk-forward: the set to score with on each day (YYYY-MM-DD). Wins over `learning`.
+   * See `weightSchedule` in learningCompare.ts.
+   */
+  learningByDay?: (day: string) => SignalSetup;
   ai?: AiBacktestOptions;
 }
 
@@ -157,7 +162,7 @@ export async function runBacktest(config: BacktestConfig): Promise<BacktestResul
   const { policy, exitMode, start, end, slippagePct, initialEquity, takeProfitRMult, ai } = config;
   const symbols = policy.strategy.watchlist;
   const caveats: string[] = [];
-  const setup = config.learning ?? liveSignalSetup();
+  const fixedSetup = config.learning ?? liveSignalSetup();
   if (hasRiskProfile(policy.risk)) {
     caveats.push('Risk-profile sizing uses only history through the decision session. Historical sectors are unavailable, so concentration uses the largest possible overlap. The historical cache uses raw prices and corporate-action jumps may inflate its volatility estimate; live risk histories adjust for splits.');
     if (exitMode !== 'stop_takeprofit' && policy.risk.minRewardRisk != null) {
@@ -228,6 +233,7 @@ export async function runBacktest(config: BacktestConfig): Promise<BacktestResul
   for (let i = 0; i < calendar.length - 1; i++) {
     const t = calendar[i];
     const t1 = calendar[i + 1];
+    const setup = config.learningByDay ? config.learningByDay(t) : fixedSetup;
 
     /**
      * This symbol's bars up to and including day t, or null when it has no bar on day t.

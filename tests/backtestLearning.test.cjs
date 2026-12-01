@@ -91,3 +91,47 @@ test('backtest: learning off ignores saved weights; report shows on vs off, weig
     storage.deleteValue('learningLive');
   }
 });
+
+test('walk-forward: each day uses the newest run saved before it; report shows the growing window', async () => {
+  const { weightSchedule } = from('backtest/learningCompare');
+  const { currentLearningRunId } = from('journal/journal');
+  const wA = { ...Object.fromEntries(registry.BUILT_IN_SIGNALS.map(x => [x.name, 0])), 'Learned: Always Up': 1 };
+  const wB = { 'Learned: Always Up': 0.5 };
+  const row = (id, day, w, active) => ({ id, type: 'run', at: day + 'T12:00:00Z', tradingDay: day, weightsBefore: {}, weightsAfter: w, active, signals: [], changes: [] });
+  storage.appendRecord('learning-runs', 'wf-A', '2026-02-10T12:00:00Z', row('wf-A', '2026-02-10', wA, [LEARNED]));
+  storage.appendRecord('learning-runs', 'wf-B', '2026-03-10T12:00:00Z', row('wf-B', '2026-03-10', wB, []));
+  assert.equal(currentLearningRunId(), 'wf-B');
+  const s = weightSchedule();
+  assert.equal(s.firstDay, '2026-02-10');
+  assert.ok(registry.LEARNING_OFF === s.setupOn('2026-02-10'), 'a run does not apply on its own day');
+  assert.deepEqual(s.setupOn('2026-02-11').weights, wA);
+  assert.equal(s.setupOn('2026-02-11').learned[0].id, 'sig-up');
+  assert.deepEqual(s.setupOn('2026-03-10').weights, wA);
+  assert.deepEqual(s.setupOn('2026-03-11').weights, wB);
+  assert.equal(s.setupOn('2026-03-11').learned.length, 0);
+
+  const window = bars(80);
+  const policy = { ...base };
+  // A learned signal's centring scale is still read from the live file by id (signals/sandboxed.ts).
+  storage.saveValue('learningLive', { at: '2026-02-10T00:00:00Z', weights: wA, active: [LEARNED] });
+  assert.equal(registry.compositeWith('trend', window, policy, s.setupOn('2026-02-11')), 1, 'run A set: composite is +1');
+  assert.notEqual(registry.compositeWith('trend', window, policy, s.setupOn('2026-03-11')), 1, 'run B dropped the learned signal');
+
+  const original = barCache.getHistoricalBars;
+  const history = bars(120);
+  barCache.getHistoricalBars = async () => history;
+  const p = { ...base, risk: { ...base.risk, targetVolatilityPct: null }, strategy: { ...base.strategy, watchlist: ['AAPL'], compositeMin: 0.95 } };
+  const config = { policy: p, exitMode: 'stop_only', start: '2026-01-01', end: '2026-05-01', slippagePct: 0, initialEquity: 100000, takeProfitRMult: 2 };
+  try {
+    const seen = [];
+    const wf = await runBacktest({ ...config, learningByDay: d => { seen.push(d); return s.setupOn(d); } });
+    assert.ok(seen.includes('2026-02-11') && seen.includes('2026-03-11'));
+    assert.ok(wf.trades.length > 0, 'trades come only once run A is in force');
+    assert.ok(wf.trades.every(t => t.entryAt > '2026-02-10'), 'nothing before the first run');
+    assert.ok(wf.trades.every(t => t.entryAt < '2026-03-12'), 'after run B (no learned signal) the gate is not met');
+    const off = await runBacktest({ ...config, learning: registry.LEARNING_OFF });
+    const md = renderLearningComparison({ start: config.start, end: config.end, initialEquity: 100000, off, on: null, onSetup: registry.LEARNING_OFF, tunedThrough: null, walkForward: { result: wf, firstDay: s.firstDay } });
+    assert.match(md, /Walk-forward on, 2026-02-10 to 2026-05-01/);
+    assert.match(md, /trading day\(s\) since the first learning run \(2026-02-10\)/);
+  } finally { barCache.getHistoricalBars = original; storage.deleteValue('learningLive'); }
+});

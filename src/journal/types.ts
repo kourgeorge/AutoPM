@@ -113,6 +113,8 @@ export interface DecisionRecord {
    * entry was journalled. Absent on older entries and when no tick had scored the symbol.
    */
   signalsAtEntry?: Record<string, number>;
+  /** On an `entry`: id of the learning run (or rollback) whose weights were in force. Absent = none yet / older entry. */
+  learningRunId?: string;
   /** On an `entry`: ids of the lessons in the cycle context it was made in (journal/lessonUse.ts). Absent = not tracked. */
   lessonsShown?: string[];
   /** Shown lesson ids the trader named in its reason or thesis. */

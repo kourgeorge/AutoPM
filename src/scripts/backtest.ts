@@ -27,7 +27,7 @@ import { scorecard } from '../backtest/metrics';
 import { benchmarkStats } from '../backtest/benchmarkStats';
 import { measuredLiveSlippage, renderBaselineReport } from '../backtest/report';
 import { LEARNING_OFF, liveSignalSetup } from '../signals/registry';
-import { isLearningOff, renderLearningComparison, tunedThrough } from '../backtest/learningCompare';
+import { isLearningOff, renderLearningComparison, tunedThrough, weightSchedule } from '../backtest/learningCompare';
 
 const { start: START, slippagePct: SLIPPAGE_PCT, initialEquity: INITIAL_EQUITY, takeProfitRMult: TAKE_PROFIT_R_MULT } = BACKTEST_DEFAULTS;
 const OUT_DIR = newJobDirectory('backtest');
@@ -51,6 +51,11 @@ async function main() {
   const result = await runBacktest({ ...base, learning: LEARNING_OFF });
   const onResult = isLearningOff(onSetup) ? null : await runBacktest({ ...base, learning: onSetup });
 
+  const sched = weightSchedule();
+  const walkForward = sched.firstDay
+    ? { result: await runBacktest({ ...base, learningByDay: sched.setupOn }), firstDay: sched.firstDay }
+    : null;
+
   const sc = scorecard(result.trades);
   const bm = await benchmarkStats(result.equityCurve, START, end, SLIPPAGE_PCT);
   const report = renderBaselineReport(
@@ -61,7 +66,7 @@ async function main() {
     undefined,
     measuredLiveSlippage(),
   ) + '\n' + renderLearningComparison({
-    start: START, end, initialEquity: INITIAL_EQUITY, off: result, on: onResult, onSetup, tunedThrough: tunedThrough(onSetup),
+    start: START, end, initialEquity: INITIAL_EQUITY, off: result, on: onResult, onSetup, tunedThrough: tunedThrough(onSetup), walkForward,
   });
 
   ensureDataDir(OUT_DIR);

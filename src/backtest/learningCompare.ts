@@ -8,7 +8,7 @@
  * full range marked in-sample and the after-that part as the out-of-sample figure, for both runs.
  */
 import { readRecords, readValue } from '../core/storage';
-import { LEARNING_OFF, type SignalSetup } from '../signals/registry';
+import { LEARNING_OFF, type SavedLearned, type SignalSetup } from '../signals/registry';
 import { scorecard } from './metrics';
 import type { BacktestResult } from './engine';
 
@@ -63,6 +63,30 @@ export function tunedThrough(setup: SignalSetup): string | null | 'unknown' {
   return dates.length === 0 ? 'unknown' : dates.sort()[dates.length - 1];
 }
 
+interface FullRunRow extends RunRow { id?: string; active?: ({ id: string } & Partial<SavedLearned>)[] }
+
+/**
+ * Walk-forward weights: on day D use the weights and learned signals saved by the newest learning
+ * run or rollback dated before D (a run on day D could not have been known during D). Before the
+ * first run the set is learning off. `runs` default to the saved history, oldest first.
+ */
+export function weightSchedule(runs?: FullRunRow[]): { setupOn: (day: string) => SignalSetup; firstDay: string | null } {
+  let rows = runs;
+  if (!rows) { try { rows = readRecords<FullRunRow>('learning-runs'); } catch { rows = []; } }
+  const dated = rows
+    .map((r, i) => ({ r, i, d: dayOf(r.tradingDay) ?? dayOf(r.at) }))
+    .filter((x): x is { r: FullRunRow; i: number; d: string } => x.d != null)
+    .sort((a, b) => (a.d < b.d ? -1 : a.d > b.d ? 1 : a.i - b.i));
+  const setupOn = (day: string): SignalSetup => {
+    let pick: FullRunRow | null = null;
+    for (const x of dated) { if (x.d < day) pick = x.r; else break; }
+    if (!pick) return LEARNING_OFF;
+    const learned = (pick.active ?? []).filter((a): a is SavedLearned => typeof a.code === 'string' && typeof a.name === 'string').map(a => ({ ...a }));
+    return { weights: { ...(pick.weightsAfter ?? {}) }, learned };
+  };
+  return { setupOn, firstDay: dated.length ? dated[0].d : null };
+}
+
 export interface WindowStats { from: string; trades: number; winRate: number | null; expectancyPct: number | null; grossPnL: number; returnPct: number | null }
 
 /** Results for trades entered after `since`, and the equity return from the close of `since` to the end. */
@@ -84,12 +108,35 @@ function weightsLine(setup: SignalSetup): string {
   return entries.length === 0 ? 'every signal 1' : entries.map(([k, v]) => `${k} ${v}`).join(', ') + ' (any other signal 1)';
 }
 
+/** The walk-forward rows: every day scored with the weights saved before it, against learning off, since the first run. */
+function walkForwardLines(wf: { result: BacktestResult; firstDay: string }, off: BacktestResult, end: string, initialEquity: number): string[] {
+  const lines = ['', '### Walk-forward: each day uses the weights saved before it', ''];
+  if (wf.firstDay >= end) {
+    lines.push(`The first learning run was on ${wf.firstDay}, so no fair days yet.`);
+    return lines;
+  }
+  const days = off.equityCurve.filter(p => p.date > wf.firstDay).length;
+  lines.push('| Run | Trades | Win rate | Expectancy | Gross P&L | Return |');
+  lines.push('|---|---|---|---|---|---|');
+  const row = (label: string, s: WindowStats) =>
+    `| ${label} | ${s.trades} | ${pct(s.winRate)} | ${pct(s.expectancyPct)} | ${money(s.grossPnL)} | ${pct(s.returnPct)} |`;
+  lines.push(row(`Off, ${wf.firstDay} to ${end}`, statsAfter(off, wf.firstDay, initialEquity)));
+  lines.push(row(`Walk-forward on, ${wf.firstDay} to ${end}`, statsAfter(wf.result, wf.firstDay, initialEquity)));
+  lines.push('');
+  lines.push(`Window: ${days} trading day(s) since the first learning run (${wf.firstDay}); it grows with every run. `
+    + 'On each day the newest run or rollback saved before that day sets the weights, so no day is scored with weights chosen using it.');
+  return lines;
+}
+
 /** The "learning on vs off" Markdown section. `on` is absent when the live set equals learning off. */
 export function renderLearningComparison(input: {
   start: string; end: string; initialEquity: number;
   off: BacktestResult; on: BacktestResult | null; onSetup: SignalSetup; tunedThrough: string | null | 'unknown';
+  /** Walk-forward run (each day's own saved weights) and the day of the first learning run. */
+  walkForward?: { result: BacktestResult; firstDay: string } | null;
 }): string {
   const { start, end, initialEquity, off, on, onSetup } = input;
+  const wf = input.walkForward ? walkForwardLines(input.walkForward, off, end, initialEquity) : [];
   const lines: string[] = ['## Learning on vs off', ''];
   lines.push(`- Off: weights ${weightsLine(LEARNING_OFF)}; learned signals: none.`);
   lines.push(`- On: weights ${weightsLine(onSetup)}; learned signals: ${onSetup.learned.length === 0 ? 'none' : onSetup.learned.map(l => l.name).join(', ')}.`);
@@ -107,6 +154,7 @@ export function renderLearningComparison(input: {
     lines.push(row(`Off, ${start} to ${end}`, full(off)));
     lines.push('');
     lines.push('The live set is the same as learning off (every weight 1, no learned signals), so only one run was made.');
+    lines.push(...wf);
     return lines.join('\n') + '\n';
   }
   const tt = input.tunedThrough;
@@ -122,5 +170,6 @@ export function renderLearningComparison(input: {
     ? 'The learned set was chosen on this same history, so the "on" figures are in-sample and are not evidence that learning helps.'
     : `The learned set was chosen on history through ${tt}. Only the "after ${tt}" rows are a fair comparison; `
       + 'the full-range "on" row is in-sample and is not evidence that learning helps.');
+  lines.push(...wf);
   return lines.join('\n') + '\n';
 }
