@@ -548,3 +548,27 @@ test('period stats for a fixed set of days: mean, overlap-corrected t, hit rate,
   assert.equal(evaluate.stats(rows.slice(0, 1)).tStat, null);
   assert.equal(evaluate.stats([day('a', true, 0.1, 0), day('b', true, 0.1, 0)]).tStat, null);
 });
+
+test('cutting a mostly-zero signal from 1 to 0 raises the entry pass share and the step is held', () => {
+  const loop = from('learning/loop');
+  const names = ['Trend', 'Momentum', 'Volume'];
+  // 10 stocks a day: Trend/Momentum between 0.2 and 0.5, Volume zero.
+  const points = Array.from({ length: 5 }, (_, d) => {
+    const scores = [], fwd = [];
+    for (let s = 0; s < 10; s++) { const t = 0.2 + s * 0.03; scores.push(t, t, 0); fwd.push(0.01); }
+    return { date: '2026-01-0' + (d + 1), daily: true, up: null, scores, fwd };
+  });
+  const sc = { names, points };
+  const min = 0.25;
+  const before = evaluate.passShare(sc, { Trend: 1, Momentum: 1, Volume: 1 }, min);
+  const after = evaluate.passShare(sc, { Trend: 1, Momentum: 1, Volume: 0 }, min);
+  assert.ok(after > before, `${after} should be above ${before}`);
+  const g = loop.gateShift(sc, [1, 1, 1], [1, 1, 0], names, min);
+  assert.equal(g.held, true);
+  assert.equal(g.before, before);
+  assert.equal(g.after, after);
+  assert.match(g.text, /held/);
+  // A tiny step does not trip it, and no change reports nothing.
+  assert.equal(loop.gateShift(sc, [1, 1, 1], [1, 1, 0.95], names, min).held, false);
+  assert.equal(loop.gateShift(sc, [1, 1, 1], [1, 1, 1], names, min), null);
+});

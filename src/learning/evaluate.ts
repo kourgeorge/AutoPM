@@ -268,6 +268,31 @@ export function scoreScale(u: Universe, sc: Scored, k: number): ScoreScale | nul
   return { median: r3(m)!, spread: r(median(xs.map(x => Math.abs(x - m))), 4)! };
 }
 
+/**
+ * The share of stock-days (the last year, every day) whose trend composite reaches `min`, under
+ * the given signal weights (a missing name counts 1). Same rule as `signalTally`: weighted mean
+ * of the signals that gave a score. Null when no stock-day had any score.
+ */
+export function passShare(sc: Scored, weights: Record<string, number>, min: number): number | null {
+  const width = sc.names.length, w = sc.names.map(n => weights[n] ?? 1);
+  let pass = 0, total = 0;
+  for (const p of sc.points) {
+    if (!p.daily) continue;
+    for (let s = 0; s < p.fwd.length; s++) {
+      let sum = 0, weighted = 0, wt = 0, n = 0;
+      for (let k = 0; k < width; k++) {
+        const v = p.scores[s * width + k];
+        if (v === null) continue;
+        sum += v; weighted += w[k] * v; wt += w[k]; n++;
+      }
+      if (!n) continue;
+      total++;
+      if (parseFloat((wt > 0 ? weighted / wt : sum / n).toFixed(3)) >= min) pass++;
+    }
+  }
+  return total ? pass / total : null;
+}
+
 /** Whether a date is on the every-fifth-day grid (daily dates in the last year are a superset). Exported for tests only. */
 export function isSparse(u: Universe, date: string): boolean {
   const i = u.dates.indexOf(date);
