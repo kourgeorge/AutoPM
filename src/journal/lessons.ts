@@ -16,6 +16,7 @@ import { transaction, saveRecord, readRecord, listRecords } from '../core/storag
 import { readDecision } from './journal';
 import { agentContext, assertAgentActive, recordToolResult } from '../core/agentContext';
 import { canonicalSymbol } from '../core/symbols';
+import { lessonOutcomes, MIN_SIDE, type LessonOutcome, type LessonOutcomeReport } from '../review/lessonOutcomes';
 
 export const LESSON_CATEGORIES = ['stock', 'behaviour', 'mistake'] as const;
 export type LessonCategory = typeof LESSON_CATEGORIES[number];
@@ -77,24 +78,36 @@ export function listLessons(limit = 100, activeOnly = false, filter: LessonFilte
 }
 
 /** One lesson as the trader reads it: the text in full, then where it came from. */
-export function describeLesson(l: Lesson): string {
+export function describeLesson(l: Lesson, record?: LessonOutcome): string {
   const tag = l.symbol ? `[${l.symbol}] ` : '';
   const evidence = l.evidenceIds.length ? `evidence: ${l.evidenceIds.join(', ')}; ` : '';
-  return `- ${tag}${l.text} (${evidence}saved ${l.at.slice(0, 10)}; lesson ${l.id})`;
+  const tail = record ? citedTail(record) : '';
+  return `- ${tag}${l.text} (${evidence}saved ${l.at.slice(0, 10)}; lesson ${l.id}${tail ? '; ' + tail : ''})`;
+}
+
+/** Short trade record of a lesson, or '' when no closed trade cited it. The lesson text is never touched. */
+export function citedTail(o: LessonOutcome): string {
+  const c = o.cited;
+  if (!c.trades) return '';
+  const avg = c.avgReturnPct == null ? '' : `, avg ${c.avgReturnPct >= 0 ? '+' : '−'}${Math.abs(c.avgReturnPct)}% after fees`;
+  return `cited on ${c.trades} closed trade${c.trades === 1 ? '' : 's'}, ${c.wins} win${c.wins === 1 ? '' : 's'}${avg}${c.trades < MIN_SIDE ? ' (too few to tell)' : ''}`;
 }
 
 /** Newest-last, for the operator's /lessons command. */
 export function readLessons(limit = 20): string[] {
-  return listLessons(limit, true).reverse().map(describeLesson);
+  return listLessons(limit, true).reverse().map(l => describeLesson(l));
 }
 
 /**
  * The memory block for a trader cycle. Lessons about stocks in play (held, or named by this
  * cycle's events) come first and are never dropped for space; the rest fill up to `max`.
  */
-export function lessonsForContext(focusSymbols: string[], max = 30): { text: string; shown: number; total: number; ids: string[] } {
+export function lessonsForContext(focusSymbols: string[], max = 30, report?: LessonOutcomeReport): { text: string; shown: number; total: number; ids: string[] } {
   const all = allLessons(true);
   if (!all.length) return { text: '', shown: 0, total: 0, ids: [] };
+  let records: LessonOutcomeReport | undefined = report;
+  if (!records) { try { records = lessonOutcomes(); } catch { records = undefined; } }
+  const byId = new Map((records?.lessons ?? []).map(o => [o.lessonId, o]));
   const focus = new Set(focusSymbols.map(canonicalSymbol));
   const pinned = all.filter(l => l.symbol && focus.has(l.symbol));
   const rest = all.filter(l => !pinned.includes(l)).slice(0, Math.max(0, max - pinned.length));
@@ -108,7 +121,7 @@ export function lessonsForContext(focusSymbols: string[], max = 30): { text: str
   for (const [title, rows] of sections) {
     if (!rows.length) continue;
     lines.push('', `${title}:`);
-    for (const l of rows) lines.push(describeLesson(l));
+    for (const l of rows) lines.push(describeLesson(l, byId.get(l.id)));
   }
   return { text: lines.join('\n'), shown: chosen.size, total: all.length, ids: [...chosen].map(l => l.id) };
 }
