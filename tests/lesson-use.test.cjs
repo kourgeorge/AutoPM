@@ -77,3 +77,18 @@ test('compareLessons counts a trip cited only by its exit, and skip/hold decisio
   assert.equal(y.citedBySkips, 2); assert.equal(y.citedByHolds, 1); assert.equal(y.cited.trades, 0);
   assert.match(report.pnlBasis, /after fees/);
 });
+
+test('a cited lesson shows in review_ready evidence and in the LESSONS block', () => {
+  const { describe } = from('review/reviewReady');
+  const trip = (day, pnl, cited) => ({ symbol: 'AAPL', qty: 1, entryAt: `2026-01-${String(day).padStart(2, '0')}T15:00:00Z`, exitAt: `2026-01-${String(day).padStart(2, '0')}T16:00:00Z`,
+    grossPnL: pnl, returnPct: pnl, entryPrice: 100, exitPrice: 100 + pnl, holdingMs: 3600000, fees: 0.5, feesComplete: true, netPnL: pnl - 0.5,
+    exitOrderIds: [], lessonsShown: ['lesson-a'], lessonsCited: cited, exitLessonsCited: null });
+  const outcomes = [trip(1, -1, ['lesson-a']), trip(2, 2, ['lesson-a']), trip(3, -3, null)];
+  const ev = describe(outcomes[0]);
+  assert.deepEqual(ev.lessonsCited, ['lesson-a']);
+  assert.equal(ev.pnlAfterFees, -1.5);
+  save('lesson-a', 'Wait for the first 15 minutes before buying.');
+  const block = lessons.lessonsForContext([], 30, compareLessons(outcomes));
+  assert.match(block.text, /Wait for the first 15 minutes before buying\./);
+  assert.match(block.text, /cited on 2 closed trades, 1 win, avg [+−][\d.]+% after fees \(too few to tell\)/);
+});
