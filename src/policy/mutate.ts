@@ -5,6 +5,7 @@
  */
 
 import { dump as dumpYaml, load as parseYamlDoc } from 'js-yaml';
+import { appendRecord, readRecords } from '../core/storage';
 import { parsePolicy, readPolicyText, saveStrategy, getPolicyHash } from './load';
 
 export interface TradingSettingsUpdate {
@@ -44,6 +45,21 @@ export interface TradingSettingsUpdate {
   lossCooldownHours?: number | null;
   /** risk.trailingStopAtrMult — ATR multiples below the high since entry; null turns it off */
   trailingStopAtrMult?: number | null;
+  /** Why the change is made; saved in the change history when something was applied. */
+  reason?: string;
+}
+
+/** One saved settings change made through `updateTradingSettings`. */
+export interface PolicyChangeRecord {
+  at: string;
+  version: number;
+  applied: string[];
+  reason: string | null;
+}
+
+/** The change history, oldest first. */
+export function readPolicyChanges(limit?: number): PolicyChangeRecord[] {
+  return readRecords<PolicyChangeRecord>('policy-changes', limit);
 }
 
 export type UpdateTradingSettingsResult =
@@ -148,6 +164,12 @@ export function updateTradingSettings(changes: TradingSettingsUpdate): UpdateTra
   }
 
   // saveStrategy assigns the real next version and re-checks nothing changed underneath us.
-  try { return { ok: true, applied, version: saveStrategy(doc, getPolicyHash()).policy.version }; }
+  let version: number;
+  try { version = saveStrategy(doc, getPolicyHash()).policy.version; }
   catch (err: any) { return { ok: false, errors: [err.message] }; }
+  const reason = typeof changes.reason === 'string' && changes.reason.trim() ? changes.reason.trim() : null;
+  const at = new Date().toISOString();
+  try { appendRecord('policy-changes', `policy-change:v${version}:${at}`, at, { at, version, applied, reason } satisfies PolicyChangeRecord); }
+  catch { /* the settings are saved; a failed history line must not report the save as failed */ }
+  return { ok: true, applied, version };
 }

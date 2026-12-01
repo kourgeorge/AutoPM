@@ -35,11 +35,13 @@ import { CHART_TOOL_DEFINITIONS, executeChartTool } from '../tools/chartTools';
 import type { ChatMessage, ToolDefinition } from '../core/types';
 import { DECISION_REVIEW_TOOL, toolGetDecisionReview } from '../review/decisionReview';
 import { TRADER_PROFILE_TOOL, toolGetTraderProfile } from '../review/traderProfile';
+import { PROPOSE_POLICY_CHANGES_TOOL, toolProposePolicyChanges } from '../review/policyDryRun';
 
 /** Read helpers and action/relay tools owned by the assistant. */
 const ASSISTANT_OWN_TOOLS: ToolDefinition[] = [
   DECISION_REVIEW_TOOL as ToolDefinition,
   TRADER_PROFILE_TOOL as ToolDefinition,
+  PROPOSE_POLICY_CHANGES_TOOL as ToolDefinition,
   {
     name: 'get_strategy_settings',
     description: 'Read a concise explanation of the current saved account strategy: risk profile, risk per trade, annualized volatility target, minimum reward:risk, capital and concentration limits, daily entry halt, approvals, allowed symbols and entry rules. Includes a ready-to-use plain-language summary and consistently scaled percentages. Read this afresh whenever the operator asks about settings or proposes a change; do not use an older conversation or the shipped defaults. This is read-only and does not fetch market data or activate anything.',
@@ -144,6 +146,7 @@ const ASSISTANT_OWN_TOOLS: ToolDefinition[] = [
         maxEntriesPerDay:   { type: ['integer', 'null'], minimum: 1, maximum: 50, description: 'Most new positions the trader may open per trading day. null turns the cap off.' },
         lossCooldownHours:  { type: ['number', 'null'], minimum: 0, maximum: 720, description: 'Hours after a losing trade closes before the same symbol may be bought again. null turns it off.' },
         trailingStopAtrMult:{ type: ['number', 'null'], minimum: 0.5, maximum: 10, description: 'Trailing stop distance in ATR multiples below the highest price since entry; the machine raises stops to it automatically and never lowers them. null turns it off.' },
+        reason:             { type: 'string', description: 'Why you are making this change, in plain words (the evidence). Saved in the strategy change history so a later review can see it. Always give it for a tuning change.' },
       },
       required: [],
     },
@@ -204,7 +207,7 @@ function requestTrace(requestId: string): string {
  */
 export const ASSISTANT_TOOL_NAMES = [
   'get_account', 'get_requests', 'get_lessons', 'get_orders', 'get_positions', 'get_open_orders',
-  'get_market_status', 'get_pending_events', 'get_journal', 'get_decision_review', 'get_trader_profile', 'get_pnl', 'get_scorecard', 'get_benchmark',
+  'get_market_status', 'get_pending_events', 'get_journal', 'get_decision_review', 'get_trader_profile', 'propose_policy_changes', 'get_pnl', 'get_scorecard', 'get_benchmark',
   'get_price_stats', 'get_macro_regime', 'get_signals', 'get_signal_scorecard', 'get_watchlist_scan', 'get_correlation',
   'get_exposure', 'get_calendar', 'get_fundamentals', 'get_strategy_settings', 'get_state',
   'get_request_trace', 'get_app_endpoints', 'read_app', 'send_to_trader', 'request_research', 'get_policy_playbook',
@@ -247,6 +250,7 @@ Read get_strategy_settings afresh before describing current settings or suggesti
 For a general settings question, lead with the saved profile, then group risk controls, investment limits and approvals into short labeled lines or bullets. Include the allowed symbols in a full overview. Answer a narrow question using just the relevant settings. Avoid raw JSON, YAML keys, revision hashes and Markdown tables; the account chat displays plain text.
 Explain risk per trade as planned loss at the stop and position size as money invested. Name volatility as an annualized estimate, reward:risk as planned upside versus downside, and blank controls as not configured. A daily loss threshold halts new entries; it does not guarantee losses cannot exceed it. Distinguish alerts from entry limits and saved settings from actual holdings or trading status.
 Settings questions do not wake the trader. When the operator asks to change a setting, save it with update_trading_settings and report the before and after values from its result. When you are only suggesting values, label them as suggestions and ask before saving. Never claim a change was saved unless the tool returned ok:true; if it returned errors, say what was rejected.
+Tuning the policy from evidence: when the operator asks to improve or tune the policy, or a review shows a pattern, first read get_decision_review, get_trader_profile, get_strategy_settings and get_policy_playbook. Then propose 1 to 3 specific changes. For each give: the setting, current value to proposed value, the evidence (counts from the review), the expected effect and the risk, in plain English. Run propose_policy_changes with the proposed values and tell the operator how many recent declined or blocked decisions would have passed (and which stayed blocked); say when a setting cannot be replayed. Change nothing until the operator says yes. After a yes, save with update_trading_settings and pass a short plain "reason" (the evidence in one or two sentences) so the strategy change history shows why. Never touch approval or automation settings; they are not available to you. Do not loosen the hard safety limits. Say that you will re-read get_decision_review and get_trader_profile after some sessions to check whether the change helped, and do so when asked.
 Read get_policy_playbook when quoting or explaining account strategy prose. Lessons are advisory observations and must not override strategy or platform behavior.
 Use chart tools when the operator asks to see history or a comparison. Their results state whether a comparison is available.
 Give a final answer after reading tool results. If a tool fails, state its recorded error without inventing a cause. Do not claim a queued order filled, a stop rests at the broker, or a paused trader started immediately, without reading it back.
@@ -387,6 +391,10 @@ export class AssistantAgent {
 
     if (name === 'get_decision_review') {
       try { return toolGetDecisionReview(input); } catch (err: any) { return JSON.stringify({ error: err.message }); }
+    }
+
+    if (name === 'propose_policy_changes') {
+      try { return toolProposePolicyChanges(input); } catch (err: any) { return JSON.stringify({ error: err.message }); }
     }
 
     if (name === 'get_trader_profile') {
