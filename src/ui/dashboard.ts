@@ -59,8 +59,6 @@ export interface WatchRow {
   dayChangePct: number | null;
   signals: SignalScore[];
   signalSummary: string;
-  meanReversionSignals: SignalScore[];
-  meanReversionSummary: string;
 }
 
 /** Structural subset of `compute.ts`'s `TickData`. */
@@ -357,14 +355,8 @@ interface WatchEntry {
   bullish: number;
   bearish: number;
   total: number;
-  /** Mean of the trend scores, null when unscored. What the `trd` column renders. */
+  /** Mean of the trend scores, null when unscored. What the `score` column renders. */
   composite: number | null;
-  /** Same tally, for the mean-reversion family (see strategy/meanReversion.ts). */
-  mrBullish: number;
-  mrBearish: number;
-  mrTotal: number;
-  /** Mean of the mean-reversion scores, null when unscored. What the `mr` column renders. */
-  mrComposite: number | null;
 }
 
 /**
@@ -379,12 +371,7 @@ function sortedWatchlist(tick: TickSnapshot): WatchEntry[] {
   return Object.values(tick.watchlist)
     .map((row) => {
       const t = signalTally(row.signals);
-      const mr = signalTally(row.meanReversionSignals);
-      return {
-        row,
-        bullish: t.bullish, bearish: t.bearish, total: t.total, composite: t.composite,
-        mrBullish: mr.bullish, mrBearish: mr.bearish, mrTotal: mr.total, mrComposite: mr.composite,
-      };
+      return { row, bullish: t.bullish, bearish: t.bearish, total: t.total, composite: t.composite };
     })
     .sort(
       (a, b) =>
@@ -437,7 +424,7 @@ export function sortedEvents(events: EventRow[]): EventRow[] {
  * left, so the labels named columns of empty space.
  */
 const POS_GRID = { sym: 5, px: 7, cost: 7, pnl: 7, stop: 6, tgt: 6, val: 8, qty: 5, rsi: 3, held: 6 } as const;
-const WATCH_GRID = { sym: 5, px: 7, chg: 7, trd: 5, mr: 5, rsi: 3 } as const;
+const WATCH_GRID = { sym: 5, px: 7, chg: 7, score: 5, rsi: 3 } as const;
 
 /**
  * Columns a complete position row needs: every field plus one space between each.
@@ -472,8 +459,7 @@ const WATCH_LEGEND: Col[] = [
   { text: '', w: WATCH_GRID.sym },
   { text: 'px', w: WATCH_GRID.px, right: true },
   { text: 'chg', w: WATCH_GRID.chg, right: true },
-  { text: 'trd', w: WATCH_GRID.trd, right: true },
-  { text: 'mr', w: WATCH_GRID.mr, right: true },
+  { text: 'score', w: WATCH_GRID.score, right: true },
   { text: 'rsi', w: WATCH_GRID.rsi, right: true },
 ];
 
@@ -550,7 +536,7 @@ function positionRow(m: DashboardModel, f: Fmt, p: PositionRow, width: number): 
 
 function watchRow(m: DashboardModel, f: Fmt, entry: WatchEntry, width: number): string {
   const g = m.glyphs;
-  const { row, bullish, bearish, total, composite, mrBullish, mrBearish, mrTotal, mrComposite } = entry;
+  const { row, bullish, bearish, total, composite } = entry;
   const dim = row.stale || row.price === null;
 
   // The composite itself, not a count and not an arrow. `+0.42` fits the same five columns
@@ -565,11 +551,6 @@ function watchRow(m: DashboardModel, f: Fmt, entry: WatchEntry, width: number): 
   // "leans bearish" about a symbol that leans nowhere.
   const lean = total === 0 ? 0 : bullish * 2 > total ? 1 : bearish * 2 > total ? -1 : 0;
   const leanColor = lean > 0 ? 'green-fg' : lean < 0 ? 'red-fg' : 'gray-fg';
-
-  // Same reasoning, applied to the mean-reversion family's own counts — never trend's `lean`,
-  // which would color this cell with the other family's vote.
-  const mrLean = mrTotal === 0 ? 0 : mrBullish * 2 > mrTotal ? 1 : mrBearish * 2 > mrTotal ? -1 : 0;
-  const mrLeanColor = mrLean > 0 ? 'green-fg' : mrLean < 0 ? 'red-fg' : 'gray-fg';
 
   const cols: Col[] = [
     { text: row.symbol, w: WATCH_GRID.sym, color: dim ? 'gray-fg' : undefined },
@@ -589,17 +570,9 @@ function watchRow(m: DashboardModel, f: Fmt, entry: WatchEntry, width: number): 
       text: composite === null
         ? g.dash
         : `${composite >= 0 ? '+' : ''}${composite.toFixed(2)}`,
-      w: WATCH_GRID.trd,
+      w: WATCH_GRID.score,
       right: true,
       color: leanColor,
-    },
-    {
-      text: mrComposite === null
-        ? g.dash
-        : `${mrComposite >= 0 ? '+' : ''}${mrComposite.toFixed(2)}`,
-      w: WATCH_GRID.mr,
-      right: true,
-      color: mrLeanColor,
     },
     { text: f.fixed(row.rsi, 0), w: WATCH_GRID.rsi, right: true, color: 'gray-fg' },
   ];

@@ -14,7 +14,6 @@ import type { Bar } from '../core/types';
 import type { Policy } from '../policy/types';
 import type { Regime } from '../macro/regime';
 import { computeSignals, signalTally, type SignalScore } from '../strategy/signals';
-import { computeMeanReversionSignals } from '../strategy/meanReversion';
 import { reversalFilter, type ReversalFilter } from '../strategy/reversal';
 import { adx, atr, ema, macd, rsi } from '../strategy/indicators';
 import type { WatchlistData } from '../features/compute';
@@ -91,7 +90,6 @@ export interface TickerMetrics {
     relativeVolume: number | null;
   };
   trend: { composite: number | null; compositeMin: number; signals: SignalScore[] };
-  meanReversion: { composite: number | null; signals: SignalScore[] };
   reversal: ReversalFilter | null;
   /** `tick` = the trader's own last reading; `bars` = computed here. */
   indicatorSource: 'tick' | 'bars' | null;
@@ -173,7 +171,6 @@ export function tickerMetrics(input: {
   const window = bars.slice(-TICK_BAR_COUNT), windowCloses = window.map(b => b.c);
   const scored = window.length >= s.minBars;
   const trendSignals = row?.signals.length ? row.signals : scored ? computeSignals(window, policy) : [];
-  const mrSignals = row?.meanReversionSignals.length ? row.meanReversionSignals : scored ? computeMeanReversionSignals(window, policy) : [];
   const fromTick = !!row?.signals.length;
   const rsiNow = fromTick ? row!.rsi : scored ? lastOf(rsi(windowCloses, s.rsiPeriod)) : null;
   const atrNow = fromTick ? row!.atr : scored ? lastOf(atr(window, s.atrPeriod)) : null;
@@ -215,7 +212,6 @@ export function tickerMetrics(input: {
       relativeVolume: priorVolume ? round(volumes[20] / priorVolume) : null,
     },
     trend: { composite: trendSignals.length ? signalTally(trendSignals).composite : null, compositeMin: input.compositeMin ?? s.compositeMin, signals: trendSignals },
-    meanReversion: { composite: mrSignals.length ? signalTally(mrSignals).composite : null, signals: mrSignals },
     reversal: row?.reversal ?? (window.length ? reversalFilter(window, fundamentals?.liquidity.marketCap ?? null) : null),
     indicatorSource: fromTick ? 'tick' : scored ? 'bars' : null,
     fundamentals,

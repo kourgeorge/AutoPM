@@ -621,45 +621,68 @@ const gateGrid = (names, row) => ({ names, points: Array.from({ length: 5 }, (_,
   return { date: '2026-01-0' + (d + 1), daily: true, up: null, scores, fwd };
 }) });
 
-test('the gate check reads only what the buy gate reads: a mean-reversion weight cannot move it', () => {
+test('the gate check ignores saved weights for removed mean-reversion signals (T-128)', () => {
   const loop = from('learning/loop');
-  const names = ['EMA Momentum', 'Trend Strength', 'Z-Score Reversion'];
-  const sc = gateGrid(names, s => [0.3 + s * 0.001, 0.3, -0.3]);
-  // The live gate never sees Z-Score Reversion, so every stock-day passes with or without it.
-  assert.equal(evaluate.passShare(sc, { 'Z-Score Reversion': 1 }, 0.25), 1);
-  assert.equal(evaluate.passShare(sc, { 'Z-Score Reversion': 0 }, 0.25), 1);
-  assert.equal(loop.gateShift(sc, [1, 1, 1], [1, 1, 0], names, 0.25), null);
-  assert.equal(evaluate.inEntryGate('Contrarian RSI'), false);
-  assert.equal(evaluate.inEntryGate('Monthly Reversal'), false);
+  const names = ['EMA Momentum', 'Trend Strength'];
+  const sc = gateGrid(names, s => [0.3 + s * 0.001, 0.3]);
+  // Old learningLive files may still hold weights for the removed signals; no column has those names.
+  assert.equal(evaluate.passShare(sc, { 'Z-Score Reversion': 0, 'Contrarian RSI': 2 }, 0.25), 1);
+  assert.equal(evaluate.passShare(sc, {}, 0.25), 1);
+  assert.equal(loop.gateShift(sc, [1, 1], [1, 1], names, 0.25), null);
   assert.equal(evaluate.inEntryGate('MACD'), true);
   assert.equal(evaluate.inEntryGate('Learned: x'), true);
+  // The learning layer scores only the remaining (trend) built-ins.
+  const { BUILT_IN_SIGNALS } = from('signals/registry');
+  assert.ok(BUILT_IN_SIGNALS.every(s => s.family === 'trend'));
+  assert.ok(!BUILT_IN_SIGNALS.some(s => ['Z-Score Reversion', 'Contrarian RSI', 'Monthly Reversal'].includes(s.name)));
+});
+
+test('a journal entry whose saved signal scores name a removed mean-reversion signal still reads (T-128)', () => {
+  storage.useEphemeralStorage();
+  for (const kind of ['journal', 'fills']) storage.forgetEphemeralRecords(kind);
+  const { recordDecision, decision, readDecisions } = from('journal/journal');
+  const { recordFills } = from('review/fills');
+  const loop = from('learning/loop');
+  const signalsAtEntry = { 'EMA Momentum': 0.4, 'Contrarian RSI': -0.6, 'Z-Score Reversion': 0.2 };
+  recordDecision(decision('entry', 'trader', { rationale: 'old entry', symbol: 'OLD', executed: true, qty: 2, price: 10, brokerOrderId: 'ord-OLD', signalsAtEntry }));
+  recordFills([
+    { execId: 'mr1', brokerOrderId: 'ord-OLD', permId: null, symbol: 'OLD', side: 'buy', qty: 2, price: 10, fee: 0, at: '2026-11-02T15:00:00.000Z' },
+    { execId: 'mr2', brokerOrderId: 'ord-OLD-exit', permId: null, symbol: 'OLD', side: 'sell', qty: 2, price: 11, fee: 0, at: '2026-11-02T19:00:00.000Z' },
+  ]);
+  assert.deepEqual(readDecisions().find(d => d.symbol === 'OLD').signalsAtEntry, signalsAtEntry);
+  const r = loop.realTradeStats();
+  assert.equal(r.withSignals, 1);
+  assert.equal(r.bySignal['EMA Momentum'].trades, 1);
+  const card = loop.signalScorecard();
+  assert.equal(card.realTrades.withSignals, 1);
+  for (const kind of ['journal', 'fills']) storage.forgetEphemeralRecords(kind);
 });
 
 test('a trend-weight step that lifts many stock-days over the threshold is held', () => {
   const loop = from('learning/loop');
-  const names = ['EMA Momentum', 'Trend Strength', 'Z-Score Reversion'];
+  const names = ['EMA Momentum', 'Trend Strength'];
   // EMA Momentum high, Trend Strength low: cutting Trend Strength lifts the gate composite.
-  const sc = gateGrid(names, s => [0.3 + s * 0.02, 0.1, -0.9]);
-  const g = loop.gateShift(sc, [1, 1, 1], [1, 0.2, 1], names, 0.25);
+  const sc = gateGrid(names, s => [0.3 + s * 0.02, 0.1]);
+  const g = loop.gateShift(sc, [1, 1], [1, 0.2], names, 0.25);
   assert.ok(g.after > g.before, `${g.after} should be above ${g.before}`);
   assert.equal(g.held, true);
 });
 
 test('promoting a learned signal that pushes many stock-days over the threshold is held, centred by its scale', () => {
   const loop = from('learning/loop');
-  const built = gateGrid(['EMA Momentum', 'Z-Score Reversion'], s => [0.1 + s * 0.02, 0]);
+  const built = gateGrid(['EMA Momentum', 'Trend Strength'], s => [0.1 + s * 0.02, 0]);
   const learned = gateGrid(['Learned: high'], s => [5 + s]);   // raw scale: 5..14
-  const sc = evaluate.joinScored([{ scored: built, k: 0 }, { scored: built, k: 1 }, { scored: learned, k: 0 }]);
-  assert.deepEqual(sc.names, ['EMA Momentum', 'Z-Score Reversion', 'Learned: high']);
-  assert.deepEqual(sc.points[0].scores.slice(0, 6), [0.1, 0, 5, 0.1 + 0.02, 0, 6]);
+  const sc = evaluate.joinScored([{ scored: built, k: 0 }, { scored: learned, k: 0 }]);
+  assert.deepEqual(sc.names, ['EMA Momentum', 'Learned: high']);
+  assert.deepEqual(sc.points[0].scores.slice(0, 4), [0.1, 5, 0.1 + 0.02, 6]);
   const names = sc.names, scales = { 'Learned: high': { median: 5, spread: 1 } };
   // Not active before (weight 0), enters at 0.5: centred scores 0..1 lift many stock-days.
-  const g = loop.gateShift(sc, [1, 1, 0], [1, 1, 0.5], names, 0.25, scales);
+  const g = loop.gateShift(sc, [1, 0], [1, 0.5], names, 0.25, scales);
   assert.ok(g.after > g.before, `${g.after} should be above ${g.before}`);
   assert.equal(g.held, true);
   assert.match(g.text, /held/);
   assert.equal(g.before, 0.2);
   assert.equal(g.after, 0.8, 'centred: the two lowest stocks still miss');
   // Without its scale the raw 5..14 would lift every stock-day: the scale is what live uses.
-  assert.equal(loop.gateShift(sc, [1, 1, 0], [1, 1, 0.5], names, 0.25).after, 1);
+  assert.equal(loop.gateShift(sc, [1, 0], [1, 0.5], names, 0.25).after, 1);
 });

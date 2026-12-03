@@ -40,7 +40,6 @@ import { collectBars, DEFAULT_COLLECT_REQUEST } from '../collect';
 import { isPresent } from '../collect/types';
 import { atr } from '../strategy/indicators';
 import { computeSignals, signalSummary, signalTally } from '../strategy/signals';
-import { computeMeanReversionSignals } from '../strategy/meanReversion';
 import { reversalFilter } from '../strategy/reversal';
 import { getLastTick } from '../features/lastTick';
 import { entryPlan, riskAwareWatchlistScan } from '../strategy/entryPlanning';
@@ -324,7 +323,7 @@ export const TRADER_TOOL_DEFINITIONS: ToolDefinition[] = [
   },
   {
     name: 'get_watchlist_scan',
-    description: 'Read compact stable pages of the last computed watchlist. One page holds many rows (about 100+ compact rows; a normal watchlist fits in 1-3 pages), so leave limit unset. Follow nextOffset with snapshotId until null. Compact rows hold only what is needed to pick candidates: symbol, composite, meanReversionComposite, riskAdjustedScore, price and staleness, RSI, ATR, chasing, notScored and risk fit (allowed, maxQty, the rules that block it); a name you decided in an earlier cycle carries `decided` {at, decision, id} while that decision still stands (no need to decide it again), or `changedSinceDecision` saying what changed (decide it again); details:true retrieves full signal evidence from the SAME snapshot. All non-held symbols are preserved, including notScored rows; heldExcluded identifies holdings. tickAt and ageMs describe freshness. Signals and riskAdjustedScore are measured heuristics, not independent confirmations or expected returns. Get fresh get_signals and an entry plan with supported levels for a researched candidate.',
+    description: 'Read compact stable pages of the last computed watchlist. One page holds many rows (about 100+ compact rows; a normal watchlist fits in 1-3 pages), so leave limit unset. Follow nextOffset with snapshotId until null. Compact rows hold only what is needed to pick candidates: symbol, composite, riskAdjustedScore, price and staleness, RSI, ATR, chasing, notScored and risk fit (allowed, maxQty, the rules that block it); a name you decided in an earlier cycle carries `decided` {at, decision, id} while that decision still stands (no need to decide it again), or `changedSinceDecision` saying what changed (decide it again); details:true retrieves full signal evidence from the SAME snapshot. All non-held symbols are preserved, including notScored rows; heldExcluded identifies holdings. tickAt and ageMs describe freshness. Signals and riskAdjustedScore are measured heuristics, not independent confirmations or expected returns. Get fresh get_signals and an entry plan with supported levels for a researched candidate.',
     input_schema: {
       type: 'object',
       properties: { snapshotId: { type: 'string' }, offset: { type: 'integer', minimum: 0 }, limit: { type: 'integer', minimum: 1, maximum: LARGE_PAGE_MAX_ROWS }, details: { type: 'boolean' } },
@@ -494,7 +493,7 @@ function markDecided<S extends { rows: any[] }>(scan: S): S {
  * Full evidence (signals, summaries, risk messages) stays behind details:true and get_signals.
  */
 export function compactScanRow(r: any) {
-  const row: Record<string, unknown> = { symbol: r.symbol, composite: r.tally?.composite ?? null, meanReversionComposite: r.meanReversionTally?.composite ?? null,
+  const row: Record<string, unknown> = { symbol: r.symbol, composite: r.tally?.composite ?? null,
     riskAdjustedScore: r.riskAdjustedScore ?? null, price: r.price, priceStale: r.priceStale, rsi: r.rsi, atr: r.atr };
   if (r.priceStale && r.priceStaleReason) row.priceStaleReason = r.priceStaleReason;
   if (r.reversal?.chasing) row.chasing = true;
@@ -613,7 +612,6 @@ async function toolGetSignals(input: Record<string, unknown>): Promise<string> {
   }
 
   const signals = computeSignals(bars.value, policy);
-  const meanReversionSignals = computeMeanReversionSignals(bars.value, policy);
   const atrSeries = atr(bars.value, policy.strategy.atrPeriod);
   const lastBar = bars.value[bars.value.length - 1];
 
@@ -638,17 +636,11 @@ async function toolGetSignals(input: Record<string, unknown>): Promise<string> {
     atr: atrSeries.length > 0 ? parseFloat(atrSeries[atrSeries.length - 1].toFixed(2)) : null,
     signals,
     tally: signalTally(signals),
-    meanReversion: {
-      signals: meanReversionSignals,
-      tally: signalTally(meanReversionSignals),
-      summary: signalSummary(meanReversionSignals),
-    },
     reversal: reversalFilter(bars.value, marketCap),
     summary: signalSummary(signals),
     caveats: [
       'The five signals all measure trend and are highly correlated, so their counts inflate: a 5/5 tally is closer to one confirmation counted five times. tally.composite is their mean and is the number to threshold on.',
       'reversal is NOT in the composite. Its score reads the opposite way to a signal score — negative means the name has already run — and it answers "is this too late to chase" over about a month, not "is this a good entry today".',
-      'meanReversion is a second price-derived signal family; independence from trend has not been measured — it answers a different question (has this run too far from its own recent history) than the trend family does (is this trending). Do not average it into tally.composite; read the two composites separately.',
     ],
   });
 }

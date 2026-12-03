@@ -1,7 +1,7 @@
 import { newJobDirectory } from '../core/jobs';
 /**
- * Compares signal families — `trend` (existing), `meanReversion`, `crossSectional`, and
- * `blend` (new, see `strategy/meanReversion.ts` and `signals/builtin/crossSectional.ts`) — under the
+ * Compares signal families — `trend` (existing) and `crossSectional` (new, see
+ * `signals/builtin/crossSectional.ts`) — under the
  * same train/holdout split `backtestSweep.ts` uses. `exitMode` is fixed at `stop_only` (the
  * sweep's own reference mode) so this isolates signal family from exit mechanics; only
  * `signalSet` and `compositeMin` vary.
@@ -23,7 +23,7 @@ const { start: START, slippagePct: SLIPPAGE_PCT, initialEquity: INITIAL_EQUITY, 
 const HOLDOUT_YEARS = 2;
 const OUT_DIR = newJobDirectory('backtestSignalFamilies');
 
-const SIGNAL_SETS: SignalSet[] = ['trend', 'meanReversion', 'crossSectional', 'blend'];
+const SIGNAL_SETS: SignalSet[] = ['trend', 'crossSectional'];
 const COMPOSITE_MIN_GRID = [0.1, 0.2, 0.3];
 
 function withOverrides(policy: Policy, compositeMin: number): Policy {

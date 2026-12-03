@@ -739,12 +739,12 @@ function renderWatchlist(data) {
     const symbol=uiButton(row.symbol,()=>openPositionReview(row.symbol));symbol.setAttribute('aria-label',`Open ${row.symbol} details`);symbol.setAttribute('aria-haspopup','dialog');
     const price=text('span',stale?'—':money(row.price),stale?'stale':'');price.title=stale?(row.staleReason || 'Price unavailable or stale'):'';
     return [symbol,price,text('span',stale||row.dayChangePct==null?'—':signedPct(row.dayChangePct),stale?'stale':direction(row.dayChangePct)),
-      scoreCell(row.composite,row.signals,row.signalSummary),scoreCell(row.meanReversionComposite,row.meanReversionSignals,row.meanReversionSummary),rsiCell(row.rsi)];
+      scoreCell(row.composite,row.signals,row.signalSummary),rsiCell(row.rsi)];
   });
   $('watchlist-status').textContent=data.error || (!data.lastTickAt?'Waiting for data':`${q?`${list.length} of ${total}`:list.length} symbols${outdated?' · stale snapshot':''}`);
   if(!list.length){
     const empty=q && total ? `No watchlist match · press Enter to open ${q}` : data.error || (!data.lastTickAt?'Waiting for watchlist data.':'No watchlist symbols.');
-    const row=text('tr',''),cell=text('td',empty,'table-empty');cell.colSpan=6;row.append(cell);$('watchlist-rows').append(row);
+    const row=text('tr',''),cell=text('td',empty,'table-empty');cell.colSpan=5;row.append(cell);$('watchlist-rows').append(row);
   }
 }
 
@@ -1936,13 +1936,11 @@ function renderTickerMetrics() {
   const rsiNote=mo.rsi==null?'':mo.rsi>=70?'Overbought (70+)':mo.rsi<=30?'Oversold (30 or less)':mo.rsi>=mo.rsiEntryMin?`Above entry minimum ${mo.rsiEntryMin}`:`Below entry minimum ${mo.rsiEntryMin}`;
   const itiles=text('div','','metric-tiles');
   itiles.append(metricTile('Trend score',m.trend.composite==null?'—':`${m.trend.composite>0?'+':''}${m.trend.composite.toFixed(2)}`,`Entry needs ${m.trend.compositeMin>0?'+':''}${m.trend.compositeMin.toFixed(2)} · scale −1 to +1`,scoreTone(m.trend.composite),'Weighted score of the trend signals below'),
-    metricTile('Mean-reversion score',m.meanReversion.composite==null?'—':`${m.meanReversion.composite>0?'+':''}${m.meanReversion.composite.toFixed(2)}`,'Positive = stretched below its usual range',scoreTone(m.meanReversion.composite)),
     metricTile(`RSI (${mo.rsiPeriod})`,fixed(mo.rsi,1),rsiNote,mo.rsi!=null&&(mo.rsi>=70||mo.rsi<=30)?'warn':''),
     metricTile('Monthly move',m.reversal?.oneMonthReturnPct==null?'—':pctCell(m.reversal.oneMonthReturnPct),m.reversal?.chasing?`Already ran — above +${m.reversal.chaseThresholdPct}% chase limit`:m.reversal?`Chase limit +${m.reversal.chaseThresholdPct}%`:'',m.reversal?.chasing?'warn':direction(m.reversal?.oneMonthReturnPct)));
   ind.append(itiles);
   if(mo.rsi!=null){const rsiWrap=text('div','','rsi-scale');rsiWrap.append(text('span',`RSI ${mo.rsi.toFixed(1)}`),rangeBar(0,100,mo.rsi,{label:'RSI',lowLabel:'0',highLabel:'100',ticks:[{value:30,label:'Oversold',text:'30'},{value:70,label:'Overbought',text:'70'},{value:mo.rsiEntryMin,label:'Entry minimum',text:String(mo.rsiEntryMin),cls:'target'}]}));rsiWrap.querySelector('.range-marker').title=`RSI: ${mo.rsi.toFixed(1)}`;ind.append(rsiWrap);}
   if(m.trend.signals.length){ind.append(text('h4','Trend signals'),signalList(m.trend.signals));}
-  if(m.meanReversion.signals.length){ind.append(text('h4','Mean-reversion signals'),signalList(m.meanReversion.signals));}
   ind.append(historyFacts([
     [`EMA ${ma.emaFastPeriod} / ${ma.emaSlowPeriod}`,ma.emaFast==null?'—':`${money(ma.emaFast)} / ${money(ma.emaSlow)} · ${ma.emaFast>ma.emaSlow?'fast above slow':'fast below slow'}`],
     ['50-day average',ma.sma50==null?'—':`${money(ma.sma50)} · price ${pctCell(ma.vsSma50Pct)}`],

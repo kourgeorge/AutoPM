@@ -266,7 +266,7 @@ test('dashboard without login: approvals, saved strategy, pause and mobile layou
   require('../src/core/storage').saveValue('eventRegistry',{pending:[event],live:[event]});
   const usageDay=new Date().toISOString().slice(0,10);
   require('../src/core/storage').saveValue('modelUsage',{day:usageDay,requests:3,inputTokens:1400,outputTokens:100,missingUsage:0,byAgent:{trader:{requests:2,inputTokens:1200,outputTokens:80,missingUsage:0},assistant:{requests:1,inputTokens:200,outputTokens:20,missingUsage:0}}});
-  const tick=(equity,price)=>recordTick({tickAt:new Date().toISOString(),positionsStale:false,ordersStale:false,positions:{MSFT:{symbol:'MSFT',qty:3,entryPrice:410,price,stopLevel:null,heldForMs:(3*24+4)*3600000},NVDA:{symbol:'NVDA',qty:1,entryPrice:100,price:100,stopLevel:null,heldForMs:null}},orders:[],watchlist:{AAPL:{symbol:'AAPL',price:100}},account:{equity,cash:98000},portfolio:{},session:'open'});
+  const tick=(equity,price)=>recordTick({tickAt:new Date().toISOString(),positionsStale:false,ordersStale:false,positions:{MSFT:{symbol:'MSFT',qty:3,entryPrice:410,price,stopLevel:null,heldForMs:(3*24+4)*3600000},NVDA:{symbol:'NVDA',qty:1,entryPrice:100,price:100,stopLevel:null,heldForMs:null}},orders:[],watchlist:{AAPL:{symbol:'AAPL',price:100,signals:[]}},account:{equity,cash:98000},portfolio:{},session:'open'});
   tick(100000,415);
 
   const lessons=require('../src/journal/lessons');lessons.recordLesson('Review concentration before adding exposure.');
@@ -288,7 +288,7 @@ test('dashboard without login: approvals, saved strategy, pause and mobile layou
       range52w:{high:200,low:100,positionPct:50,fromHighPct:-25,fromLowPct:50,sessions:252,source:'bars'},returns:{'1W':1,'1M':-2,'3M':5,'6M':8,YTD:10,'1Y':20},
       movingAverages:{sma50:140,sma200:130,vsSma50Pct:7.1,vsSma200Pct:15.4,emaFast:148,emaSlow:142,emaFastPeriod:9,emaSlowPeriod:21},
       momentum:{rsi:62,rsiPeriod:14,rsiEntryMin:50,rsiExitMax:80,macdHistogram:0.4,adx:27,atr:3,atrPct:2,volatilityPct:28,relativeVolume:1.3},
-      trend:{composite:0.42,compositeMin:0.3,signals:[{name:'EMA Momentum',score:0.6,detail:'fast above slow'}]},meanReversion:{composite:-0.2,signals:[]},
+      trend:{composite:0.42,compositeMin:0.3,signals:[{name:'EMA Momentum',score:0.6,detail:'fast above slow'}]},
       reversal:{oneMonthReturnPct:-2,chasing:false,chaseThresholdPct:15},indicatorSource:'tick',fundamentals:null,
       analysts:{recommendationMean:2,recommendationKey:'buy',analystCount:30,targetLow:120,targetMean:180,targetMedian:178,targetHigh:230,ratings:{strongBuy:5,buy:12,hold:10,sell:2,strongSell:1},valuation:{trailingPE:30}},
       barsAsOf:'2026-10-07T00:00:00Z',errors:[]}}));
@@ -339,6 +339,9 @@ test('dashboard without login: approvals, saved strategy, pause and mobile layou
     await expect(page.locator('#watchlist-rows')).toContainText('press Enter to open ZZZ');
     await page.getByRole('searchbox',{name:'Search ticker'}).fill('aa');
     await expect(page.locator('#watchlist-rows button')).toHaveText(['AAPL']);
+    // T-128: the mean-reversion column is gone and the trend composite is labelled "Score".
+    await expect(page.locator('#watchlist-panel thead th')).toHaveText(['Symbol','Price','Day %','Score','RSI']);
+    await expect(page.locator('#watchlist-rows tr').first().locator('td')).toHaveCount(5);
     await page.getByRole('searchbox',{name:'Search ticker'}).press('Enter');
     await expect(page.locator('#position-review-title')).toHaveText('AAPL');
     await page.keyboard.press('Escape');await expect(page.locator('#position-review-dialog')).toBeHidden();
@@ -393,7 +396,7 @@ test('dashboard without login: approvals, saved strategy, pause and mobile layou
     assert.equal(require('../src/core/orders').getOrder(p.id).actorId,'operator');
     // Broker page: a resting stop is joined to its holding and explains itself.
     recordTick({tickAt:new Date().toISOString(),positionsStale:false,ordersStale:false,positions:{MSFT:{symbol:'MSFT',qty:3,entryPrice:410,price:415,stale:false,stopLevel:null,pnlPct:1.2}},
-      orders:[{id:'broker-stop-1',symbol:'MSFT',side:'sell',qty:3,filled:0,type:'stop',rawType:'stop',stopPrice:400,tif:'gtc',status:'new'}],watchlist:{AAPL:{symbol:'AAPL',price:100}},account:{equity:100000,cash:98000},portfolio:{},session:'open'});
+      orders:[{id:'broker-stop-1',symbol:'MSFT',side:'sell',qty:3,filled:0,type:'stop',rawType:'stop',stopPrice:400,tif:'gtc',status:'new'}],watchlist:{AAPL:{symbol:'AAPL',price:100,signals:[]}},account:{equity:100000,cash:98000},portfolio:{},session:'open'});
     await page.getByRole('tab',{name:'Broker',exact:true}).click();
     const brokerRow=page.locator('#broker-book-rows tr');
     await expect(brokerRow).toHaveCount(1);

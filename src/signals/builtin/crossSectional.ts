@@ -1,6 +1,6 @@
 /**
  * Cross-sectional relative-strength signal — a third family alongside `signals.ts`'s trend
- * and `meanReversion.ts`'s own-history reversion. This one is neither: it ranks each symbol's
+ * and the (removed, T-128) own-history mean reversion. This one is neither: it ranks each symbol's
  * recent return against the rest of today's eligible universe, so it genuinely needs
  * cross-symbol context and is computed once per day rather than per symbol.
  *

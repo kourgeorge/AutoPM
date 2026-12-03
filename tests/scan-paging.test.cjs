@@ -37,6 +37,7 @@ const scanRow = i => ({
   tally: { composite: (i % 13) / 13, bullish: 3, bearish: 1, neutral: 1 },
   summary: `SYM${i} shows a steady uptrend with rising volume; three of five trend signals agree and none contradicts strongly.`,
   reversal: { chasing: i % 5 === 0, score: -0.2, reason: 'Price is well above its recent average.' },
+  // A scan snapshot saved before T-128 still carries the removed mean-reversion family.
   meanReversionSignals: ['rsiStretch', 'bandTouch'].map(n => signal(n, i)),
   meanReversionTally: { composite: i % 11 ? -(i % 11) / 11 : 0, bullish: 0, bearish: 1, neutral: 1 },
   meanReversionSummary: `SYM${i} is not stretched far from its mean; the mean-reversion family has nothing strong to say.`,
@@ -71,7 +72,8 @@ test('a 150-symbol scan reads in at most 3 compact pages, every symbol once, no 
   for (const [i, r] of seen.entries()) {
     const src = rows[i];
     assert.equal(r.composite, src.tally.composite);
-    assert.equal(r.meanReversionComposite, src.meanReversionTally.composite);
+    assert.equal('meanReversionComposite' in r, false, 'T-128: compact rows carry no mean-reversion composite');
+    assert.equal(r.chasing, src.reversal.chasing ? true : undefined, 'the chase flag still comes from the reversal filter');
     assert.equal(r.riskAdjustedScore, src.riskAdjustedScore);
     assert.equal(r.price, src.price); assert.equal(r.priceStale, src.priceStale);
     assert.equal(r.rsi, src.rsi); assert.equal(r.atr, src.atr);
@@ -108,4 +110,20 @@ test('get_market_context for a 150-symbol watchlist reads in at most 3 pages', a
     assert.ok(calls <= 3);
   }
   assert.deepEqual(seen, rows);
+});
+
+test('get_signals returns the trend signals and the reversal filter, with no mean-reversion family (T-128)', async () => {
+  const barSource = from('collect/barSource'), fundamentals = from('collect/fundamentals');
+  const { syntheticBars } = from('signals/testkit');
+  const realBars = barSource.collectBars, realFund = fundamentals.getFundamentals;
+  barSource.collectBars = async () => ({ value: syntheticBars(120, 5, { drift: 0.004 }), source: 'alpaca', asOf: new Date().toISOString(), stale: false });
+  fundamentals.getFundamentals = async () => { throw new Error('offline'); };
+  try {
+    const out = JSON.parse(await run(input => traderTools.executeTraderTool('get_signals', input), { symbol: 'TEST' }));
+    assert.ok(out.signals.length > 0, JSON.stringify(out).slice(0, 300));
+    assert.equal('meanReversion' in out, false);
+    assert.ok(!out.signals.some(s => ['Z-Score Reversion', 'Contrarian RSI', 'Monthly Reversal'].includes(s.name)));
+    assert.ok(!out.caveats.some(c => /meanReversion/.test(c)));
+    assert.equal(typeof out.reversal.chasing, 'boolean', 'the chase filter is still reported');
+  } finally { barSource.collectBars = realBars; fundamentals.getFundamentals = realFund; }
 });

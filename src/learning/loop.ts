@@ -173,7 +173,7 @@ export const GATE_MAX_SHIFT = 0.2;
  * (trend built-ins plus active learned signals, see `inEntryGate`) is at least `min`, under the
  * old and the new weights. A learned signal not active before has old weight 0; one in `scales`
  * is centred as live. `held` when the share moved by more than GATE_MAX_SHIFT (relative). Null
- * when no gate signal's weight changed (a mean-reversion-only change cannot move the gate) or
+ * when no gate signal's weight changed or
  * there is nothing to measure.
  */
 export function gateShift(sc: Scored, oldW: number[], newW: number[], names: string[], min: number, scales: Record<string, ScoreScale> = {}): { before: number; after: number; held: boolean; text: string } | null {
@@ -367,7 +367,7 @@ export async function runLearning(opts: { propose?: boolean; refresh?: boolean; 
   if (gate) {
     changes.push(gate.text);
     if (gate.held) for (const row of rows) {
-      if (!inEntryGate(row.name)) continue;   // mean-reversion steps cannot move the buy gate
+      if (!inEntryGate(row.name)) continue;   // a non-gate signal's step cannot move the buy gate
       const before = oldWeight(row.name);
       if (weights[row.name] === before) continue;
       weights[row.name] = before; row.after = before;

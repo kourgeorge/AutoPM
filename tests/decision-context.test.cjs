@@ -41,10 +41,16 @@ beforeEach(() => {
 });
 after(storage.closeStorage);
 
-test('mean reversion contains three readings without the duplicate Bollinger score', () => {
-  const readings = from('strategy/meanReversion').computeMeanReversionSignals(bars(), policy.getPolicy());
-  assert.equal(readings.length, 3);
-  assert.deepEqual(readings.map(s => s.name), ['Z-Score Reversion', 'Contrarian RSI', 'Monthly Reversal']);
+// T-128: the mean-reversion family was removed; the reversal (chase) filter it wrapped stays.
+test('the monthly reversal filter still flags a name that already ran (chasing), without the removed MR signal', () => {
+  const { reversalFilter } = from('strategy/reversal');
+  const ran = bars(30).map((b, i) => ({ ...b, c: 100 * (1 + i * 0.02), o: 100 * (1 + i * 0.02), h: 100 * (1 + i * 0.02) + 1, l: 100 * (1 + i * 0.02) - 1 }));
+  const chased = reversalFilter(ran, 3e12);
+  assert.equal(chased.chasing, true);
+  assert.ok(chased.score < 0, 'a stock that already ran reads bearish');
+  const flat = reversalFilter(bars(30).map(b => ({ ...b, c: 100, o: 100, h: 101, l: 99 })), 3e12);
+  assert.equal(flat.chasing, false);
+  assert.throws(() => from('strategy/meanReversion'), /Cannot find module/);
 });
 
 test('daily histories exclude unfinished sessions; return intervals preserve date alignment', () => {

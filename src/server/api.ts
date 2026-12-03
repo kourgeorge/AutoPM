@@ -466,7 +466,6 @@ function buildRoutes({ ui, trader, messageService }: ApiServerDeps, equityHistor
       watchlist: tick ? Object.values(tick.watchlist).map(row => ({
         ...row,
         composite: signalTally(row.signals).composite,
-        meanReversionComposite: signalTally(row.meanReversionSignals).composite,
       })) : [],
     };
   });

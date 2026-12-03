@@ -50,7 +50,7 @@ export function checkSignal(signal: Signal, policy: Policy): CheckResult {
 
   if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(signal.id)) fail('well described', `id "${signal.id}" must be lower-case words joined by dashes`);
   if (!signal.name.trim()) fail('well described', 'has no name');
-  if (!['trend', 'meanReversion'].includes(signal.family)) fail('well described', `unknown family ${signal.family}`);
+  if (!['trend'].includes(signal.family)) fail('well described', `unknown family ${signal.family}`);
   if (signal.description.trim().length < 10) fail('well described', 'needs a one-sentence description');
   if (!Number.isInteger(signal.minBars) || signal.minBars < 0 || signal.minBars > 250) fail('well described', `minBars ${signal.minBars} must be a whole number 0–250`);
 

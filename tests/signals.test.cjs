@@ -22,7 +22,6 @@ const { Signal, SignalContext } = from('signals/signal');
 const { SandboxedSignal } = from('signals/sandboxed');
 const { checkSignal, syntheticBars } = from('signals/testkit');
 const { computeSignals, signalTally } = from('strategy/signals');
-const { computeMeanReversionSignals } = from('strategy/meanReversion');
 const { crossSectionalComposite } = from('signals/builtin/crossSectional');
 
 // Every registered signal gets the shared rules — a new signal is tested by being registered.
@@ -32,6 +31,33 @@ for (const signal of registry.BUILT_IN_SIGNALS) {
     assert.deepEqual(failures, []);
   });
 }
+
+// T-128: the mean-reversion family (-0.94 against trend, no predictive power) is gone.
+const MR_NAMES = ['Z-Score Reversion', 'Contrarian RSI', 'Monthly Reversal'];
+test('the registry has no mean-reversion signals', () => {
+  assert.deepEqual(registry.BUILT_IN_SIGNALS.filter(s => s.family !== 'trend').map(s => s.name), []);
+  for (const name of MR_NAMES) assert.equal(registry.findSignal(name), undefined, name);
+  for (const id of ['zscore-reversion', 'contrarian-rsi', 'monthly-reversal']) assert.equal(registry.findSignal(id), undefined, id);
+  assert.equal(registry.signalsIn('trend', { learned: false }).length, registry.BUILT_IN_SIGNALS.length);
+});
+
+test('saved weights that still name a removed mean-reversion signal load and are ignored', () => {
+  const w = syntheticBars(120, 21, { drift: 0.004 });
+  const trendOnly = { 'EMA Momentum': 0.5, MACD: 1.5 };
+  const withOld = { ...trendOnly, 'Z-Score Reversion': 0, 'Contrarian RSI': 2, 'Monthly Reversal': 0.3 };
+  const a = registry.compositeWith('trend', w, policy, { weights: trendOnly, learned: [] });
+  const b = registry.compositeWith('trend', w, policy, { weights: withOld, learned: [] });
+  assert.equal(typeof a, 'number');
+  assert.equal(b, a, 'an old MR weight changes nothing');
+  // The live path reads the saved `learningLive` value the same way.
+  const storage = from('core/storage');
+  storage.saveValue('learningLive', { at: 'x', weights: withOld, active: [] });
+  try {
+    assert.equal(registry.compositeWith('trend', w, policy, registry.liveSignalSetup()), a);
+    assert.equal(signalTally(computeSignals(w, policy)).composite, signalTally(computeSignals(w, policy)).composite);
+    assert.ok(computeSignals(w, policy).every(s => !MR_NAMES.includes(s.name)));
+  } finally { storage.deleteValue('learningLive'); }
+});
 
 test('signal ids and names are unique', () => {
   const ids = registry.BUILT_IN_SIGNALS.map(s => s.id), names = registry.BUILT_IN_SIGNALS.map(s => s.name);
@@ -49,7 +75,6 @@ test('signals give the same scores and wording as before they were classes', () 
     const w = bars[c.symbol].slice(Math.max(0, c.end - 60), c.end);
     const trend = computeSignals(w, policy);
     assert.deepEqual(trend, c.trend, `${c.symbol} @${c.end} trend`);
-    assert.deepEqual(computeMeanReversionSignals(w, policy), c.meanReversion, `${c.symbol} @${c.end} mean reversion`);
     assert.equal(signalTally(trend).composite, c.trendComposite);
   }
   const xs = [...crossSectionalComposite(Object.keys(bars).map(s => ({ symbol: s, bars: bars[s].slice(-60) })))];

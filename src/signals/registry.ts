@@ -14,13 +14,18 @@ import type { Policy } from '../policy/types';
 import { readValue } from '../core/storage';
 import { Signal, SignalContext, type SignalFamily, type SignalScore } from './signal';
 import { TREND_SIGNALS } from './builtin/trend';
-import { MEAN_REVERSION_SIGNALS } from './builtin/meanReversion';
 import { SandboxedSignal } from './sandboxed';
 // Circular with strategy/signals (which imports this file); safe because both only call the
 // other's functions at run time, never at load time.
 import { weightedComposite } from '../strategy/signals';
 
-export const BUILT_IN_SIGNALS: readonly Signal[] = [...TREND_SIGNALS, ...MEAN_REVERSION_SIGNALS];
+/**
+ * The mean-reversion family (Z-Score Reversion, Contrarian RSI, Monthly Reversal) was removed
+ * in T-128: it measured -0.94 against trend and predicted nothing. Saved weights, learning runs
+ * and journal entries may still name those signals; a weight for a name no signal has is simply
+ * never read (`signalWeights` looks names up, it does not walk the saved list).
+ */
+export const BUILT_IN_SIGNALS: readonly Signal[] = [...TREND_SIGNALS];
 
 export interface SavedLearned { id: string; name: string; code: string; idea?: string }
 const learnedCache = new Map<string, SandboxedSignal>();

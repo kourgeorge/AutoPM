@@ -262,8 +262,7 @@ export function renderSignalFamilyReport(points: SignalFamilyPoint[], slippagePc
     'Level 1 (mechanical only). Train = all but the last 2 years; holdout = the last 2 years. '
     + 'exitMode is fixed at `stop_only` (the sweep report\'s own reference mode) so this compares '
     + 'signal families, not exit mechanics. `trend` is `signals.ts`\'s existing 5-signal family; '
-    + '`meanReversion` and `crossSectional` are new (see `strategy/meanReversion.ts`, '
-    + '`signals/builtin/crossSectional.ts`); `blend` averages the trend and mean-reversion composites.',
+    + '`crossSectional` is new (see `signals/builtin/crossSectional.ts`).',
   );
   lines.push('');
 
@@ -285,9 +284,8 @@ export function renderSignalFamilyReport(points: SignalFamilyPoint[], slippagePc
   lines.push(`Fees are estimated as ${slippagePctText(slippagePct)} slippage and $0 commission — no other cost is modelled.`);
   const slippageLine = liveSlippageLine(slippagePct, liveSlippage);
   if (slippageLine) lines.push(slippageLine);
-  lines.push('`compositeMin` is reused verbatim across all four families even though it was only ever chosen for the trend family — a modeling choice for this comparison, not each family\'s own optimum, which is why the grid still varies it.');
+  lines.push('`compositeMin` is reused verbatim across both families even though it was only ever chosen for the trend family — a modeling choice for this comparison, not each family\'s own optimum, which is why the grid still varies it.');
   lines.push('`crossSectional`\'s eligible-universe size varies day to day (fewer symbols pass data-sufficiency checks early in the range), which changes what a given rank position means over time.');
-  lines.push('`meanReversion` and `blend` score every eligible symbol\'s reversal leg with market cap unknown — no fundamentals fetch exists at this level, so the size-adjusted chase threshold always falls back to the `unknown` bucket.');
   if (thinHoldouts.length > 0) {
     lines.push(`${thinHoldouts.length} of ${points.length} grid point(s) have fewer than 20 holdout trades — too few to distinguish skill from variance in the holdout column.`);
   }

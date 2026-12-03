@@ -28,7 +28,6 @@ import { getPolicy } from '../policy/load';
 import type { Policy } from '../policy/types';
 import { atr, crossedAbove, ema, rsi } from '../strategy/indicators';
 import { computeSignals, signalSummary, signalTally, type SignalScore } from '../strategy/signals';
-import { computeMeanReversionSignals } from '../strategy/meanReversion';
 import { reversalFilter, type ReversalFilter } from '../strategy/reversal';
 import { getCachedFundamentals } from '../collect/fundamentals';
 import { getCachedSectors } from '../collect/sectorCache';
@@ -103,12 +102,6 @@ export interface WatchlistData {
   /** Multi-signal scores for judge-style synthesis by the trader LLM. */
   signals: SignalScore[];
   signalSummary: string;
-  /**
-   * Mean-reversion family (see strategy/meanReversion.ts) — a second interpretation of the same price history, kept
-   * beside `signals` and out of its composite, same treatment as `reversal` below.
-   */
-  meanReversionSignals: SignalScore[];
-  meanReversionSummary: string;
   /**
    * The contrarian entry filter, kept beside the five trend signals and out of their
    * composite. Present even when the row was not scored — it needs 22 bars where the signals
@@ -372,11 +365,6 @@ function buildWatchlistData(
   const signals = barsArray.length >= p.strategy.minBars ? computeSignals(barsArray, p) : [];
   const summary = signals.length > 0 ? signalSummary(signals) : 'insufficient data';
 
-  const meanReversionSignals = barsArray.length >= p.strategy.minBars
-    ? computeMeanReversionSignals(barsArray, p) : [];
-  const meanReversionSummary = meanReversionSignals.length > 0
-    ? signalSummary(meanReversionSignals) : 'insufficient data';
-
   // Not gated on `minBars`: the reversal window is 22 bars, and refusing it at 50 would make a
   // shorter series look like a name that has not run when nobody has looked.
   const reversal = reversalFilter(barsArray, marketCap);
@@ -394,8 +382,6 @@ function buildWatchlistData(
     dayChangePct: dayChangePct(value, barsArray, computedAt),
     signals,
     signalSummary: summary,
-    meanReversionSignals,
-    meanReversionSummary,
     reversal,
   };
 }

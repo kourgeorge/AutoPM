@@ -198,7 +198,7 @@ test('watchlist ranking prefers the candidate that fits the current portfolio', 
   const p = policy({ targetVolatilityPct: 5, maxSectorWeightPct: 100 });
   const row = symbol => ({ symbol, price: 100, stale: false, staleReason: null, atr: 2, rsi: 60,
     emaFast: 101, emaSlow: 99, emaCrossedUp: false, signals: [{ name: 'trend', score: 0.6 }], signalSummary: 'trend',
-    meanReversionSignals: [], meanReversionSummary: 'none', reversal: { chasing: false, sizeBucket: 'large', oneMonthReturnPct: 1 } });
+    reversal: { chasing: false, sizeBucket: 'large', oneMonthReturnPct: 1 } });
   try {
     loader.useEphemeralPolicy(p);
     broker.getAccountInfo = async () => ({ equity: 100000, cash: 60000, buyingPower: 60000 });

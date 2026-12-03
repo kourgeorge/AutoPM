@@ -35,25 +35,7 @@
      "detail": "insufficient data"
     }
    ],
-   "meanReversion": [
-    {
-     "name": "Z-Score Reversion",
-     "score": 0,
-     "detail": "insufficient data"
-    },
-    {
-     "name": "Contrarian RSI",
-     "score": 0,
-     "detail": "insufficient data"
-    },
-    {
-     "name": "Monthly Reversal",
-     "score": 0,
-     "detail": "insufficient data: 5 bars, need 22"
-    }
-   ],
-   "trendComposite": 0,
-   "mrComposite": 0
+   "trendComposite": 0
   },
   {
    "symbol": "AAPL",
@@ -85,25 +67,7 @@
      "detail": "insufficient data"
     }
    ],
-   "meanReversion": [
-    {
-     "name": "Z-Score Reversion",
-     "score": 0,
-     "detail": "insufficient data"
-    },
-    {
-     "name": "Contrarian RSI",
-     "score": 0,
-     "detail": "insufficient data"
-    },
-    {
-     "name": "Monthly Reversal",
-     "score": 0,
-     "detail": "insufficient data: 12 bars, need 22"
-    }
-   ],
-   "trendComposite": 0,
-   "mrComposite": 0
+   "trendComposite": 0
   },
   {
    "symbol": "AAPL",
@@ -135,25 +99,7 @@
      "detail": "insufficient data"
     }
    ],
-   "meanReversion": [
-    {
-     "name": "Z-Score Reversion",
-     "score": 0,
-     "detail": "insufficient data"
-    },
-    {
-     "name": "Contrarian RSI",
-     "score": 1,
-     "detail": "RSI 13.7 (oversold)"
-    },
-    {
-     "name": "Monthly Reversal",
-     "score": 0,
-     "detail": "insufficient data: 19 bars, need 22"
-    }
-   ],
-   "trendComposite": 0,
-   "mrComposite": 0.333
+   "trendComposite": 0
   },
   {
    "symbol": "AAPL",
@@ -185,25 +131,7 @@
      "detail": "insufficient data"
     }
    ],
-   "meanReversion": [
-    {
-     "name": "Z-Score Reversion",
-     "score": -0.15,
-     "detail": "z=0.30 vs SMA20 (257.65)"
-    },
-    {
-     "name": "Contrarian RSI",
-     "score": 0.18,
-     "detail": "RSI 45.5 (neutral)"
-    },
-    {
-     "name": "Monthly Reversal",
-     "score": 0.21,
-     "detail": "-5.0% over 21 bars (market cap unknown, no size adjustment, chase above +12%)"
-    }
-   ],
-   "trendComposite": -0.1,
-   "mrComposite": 0.08
+   "trendComposite": -0.1
   },
   {
    "symbol": "AAPL",
@@ -235,25 +163,7 @@
      "detail": "insufficient data"
     }
    ],
-   "meanReversion": [
-    {
-     "name": "Z-Score Reversion",
-     "score": -0.59,
-     "detail": "z=1.19 vs SMA20 (261.58)"
-    },
-    {
-     "name": "Contrarian RSI",
-     "score": -0.4,
-     "detail": "RSI 60.0 (neutral)"
-    },
-    {
-     "name": "Monthly Reversal",
-     "score": -0.23,
-     "detail": "+5.5% over 21 bars (market cap unknown, no size adjustment, chase above +12%)"
-    }
-   ],
-   "trendComposite": 0.16,
-   "mrComposite": -0.407
+   "trendComposite": 0.16
   },
   {
    "symbol": "AAPL",
@@ -285,25 +195,7 @@
      "detail": "histogram -0.398 (rising)"
     }
    ],
-   "meanReversion": [
-    {
-     "name": "Z-Score Reversion",
-     "score": 0.03,
-     "detail": "z=-0.05 vs SMA20 (265.03)"
-    },
-    {
-     "name": "Contrarian RSI",
-     "score": 0.04,
-     "detail": "RSI 49.0 (neutral)"
-    },
-    {
-     "name": "Monthly Reversal",
-     "score": -0.28,
-     "detail": "+6.8% over 21 bars (market cap unknown, no size adjustment, chase above +12%)"
-    }
-   ],
-   "trendComposite": -0.162,
-   "mrComposite": -0.07
+   "trendComposite": -0.162
   },
   {
    "symbol": "AAPL",
@@ -335,25 +227,7 @@
      "detail": "histogram -0.248 (falling)"
     }
    ],
-   "meanReversion": [
-    {
-     "name": "Z-Score Reversion",
-     "score": 0.39,
-     "detail": "z=-0.79 vs SMA20 (268.64)"
-    },
-    {
-     "name": "Contrarian RSI",
-     "score": 0.13,
-     "detail": "RSI 46.8 (neutral)"
-    },
-    {
-     "name": "Monthly Reversal",
-     "score": -0.07,
-     "detail": "+1.6% over 21 bars (market cap unknown, no size adjustment, chase above +12%)"
-    }
-   ],
-   "trendComposite": -0.074,
-   "mrComposite": 0.15
+   "trendComposite": -0.074
   },
   {
    "symbol": "AAPL",
@@ -385,25 +259,7 @@
      "detail": "histogram -0.980 (falling)"
     }
    ],
-   "meanReversion": [
-    {
-     "name": "Z-Score Reversion",
-     "score": 0.76,
-     "detail": "z=-1.52 vs SMA20 (263.33)"
-    },
-    {
-     "name": "Contrarian RSI",
-     "score": 0.42,
-     "detail": "RSI 39.4 (neutral)"
-    },
-    {
-     "name": "Monthly Reversal",
-     "score": 0.27,
-     "detail": "-6.5% over 21 bars (market cap unknown, no size adjustment, chase above +12%)"
-    }
-   ],
-   "trendComposite": -0.366,
-   "mrComposite": 0.483
+   "trendComposite": -0.366
   },
   {
    "symbol": "AAPL",
@@ -435,25 +291,7 @@
      "detail": "histogram -1.014 (rising)"
     }
    ],
-   "meanReversion": [
-    {
-     "name": "Z-Score Reversion",
-     "score": 0.5,
-     "detail": "z=-1.00 vs SMA20 (259.25)"
-    },
-    {
-     "name": "Contrarian RSI",
-     "score": 0.38,
-     "detail": "RSI 40.4 (neutral)"
-    },
-    {
-     "name": "Monthly Reversal",
-     "score": 0.21,
-     "detail": "-4.9% over 21 bars (market cap unknown, no size adjustment, chase above +12%)"
-    }
-   ],
-   "trendComposite": -0.28,
-   "mrComposite": 0.363
+   "trendComposite": -0.28
   },
   {
    "symbol": "AAPL",
@@ -485,25 +323,7 @@
      "detail": "histogram +0.347 (rising)"
     }
    ],
-   "meanReversion": [
-    {
-     "name": "Z-Score Reversion",
-     "score": -0.23,
-     "detail": "z=0.46 vs SMA20 (253.63)"
-    },
-    {
-     "name": "Contrarian RSI",
-     "score": 0,
-     "detail": "RSI 49.9 (neutral)"
-    },
-    {
-     "name": "Monthly Reversal",
-     "score": 0.13,
-     "detail": "-3.1% over 21 bars (market cap unknown, no size adjustment, chase above +12%)"
-    }
-   ],
-   "trendComposite": -0.158,
-   "mrComposite": -0.033
+   "trendComposite": -0.158
   },
   {
    "symbol": "AAPL",
@@ -535,25 +355,7 @@
      "detail": "histogram +1.283 (falling)"
     }
    ],
-   "meanReversion": [
-    {
-     "name": "Z-Score Reversion",
-     "score": -0.66,
-     "detail": "z=1.32 vs SMA20 (253.74)"
-    },
-    {
-     "name": "Contrarian RSI",
-     "score": -0.15,
-     "detail": "RSI 53.8 (neutral)"
-    },
-    {
-     "name": "Monthly Reversal",
-     "score": -0.06,
-     "detail": "+1.3% over 21 bars (market cap unknown, no size adjustment, chase above +12%)"
-    }
-   ],
-   "trendComposite": 0.242,
-   "mrComposite": -0.29
+   "trendComposite": 0.242
   },
   {
    "symbol": "AAPL",
@@ -585,25 +387,7 @@
      "detail": "histogram +1.871 (rising)"
     }
    ],
-   "meanReversion": [
-    {
-     "name": "Z-Score Reversion",
-     "score": -0.94,
-     "detail": "z=1.88 vs SMA20 (259.45)"
-    },
-    {
-     "name": "Contrarian RSI",
-     "score": -0.52,
-     "detail": "RSI 62.9 (neutral)"
-    },
-    {
-     "name": "Monthly Reversal",
-     "score": -0.36,
-     "detail": "+8.6% over 21 bars (market cap unknown, no size adjustment, chase above +12%)"
-    }
-   ],
-   "trendComposite": 0.438,
-   "mrComposite": -0.607
+   "trendComposite": 0.438
   },
   {
    "symbol": "AAPL",
@@ -635,25 +419,7 @@
      "detail": "histogram +1.001 (rising)"
     }
    ],
-   "meanReversion": [
-    {
-     "name": "Z-Score Reversion",
-     "score": -1,
-     "detail": "z=2.06 vs SMA20 (266.36)"
-    },
-    {
-     "name": "Contrarian RSI",
-     "score": -0.64,
-     "detail": "RSI 66.0 (neutral)"
-    },
-    {
-     "name": "Monthly Reversal",
-     "score": -0.4,
-     "detail": "+9.6% over 21 bars (market cap unknown, no size adjustment, chase above +12%)"
-    }
-   ],
-   "trendComposite": 0.612,
-   "mrComposite": -0.68
+   "trendComposite": 0.612
   },
   {
    "symbol": "AAPL",
@@ -685,25 +451,7 @@
      "detail": "histogram +2.035 (falling)"
     }
    ],
-   "meanReversion": [
-    {
-     "name": "Z-Score Reversion",
-     "score": -0.94,
-     "detail": "z=1.88 vs SMA20 (276.68)"
-    },
-    {
-     "name": "Contrarian RSI",
-     "score": -0.94,
-     "detail": "RSI 73.4 (overbought)"
-    },
-    {
-     "name": "Monthly Reversal",
-     "score": -0.57,
-     "detail": "+13.7% over 21 bars (market cap unknown, no size adjustment, chase above +12%)"
-    }
-   ],
-   "trendComposite": 0.4,
-   "mrComposite": -0.817
+   "trendComposite": 0.4
   },
   {
    "symbol": "AAPL",
@@ -735,25 +483,7 @@
      "detail": "histogram +0.893 (falling)"
     }
    ],
-   "meanReversion": [
-    {
-     "name": "Z-Score Reversion",
-     "score": -0.72,
-     "detail": "z=1.44 vs SMA20 (287.46)"
-    },
-    {
-     "name": "Contrarian RSI",
-     "score": -1,
-     "detail": "RSI 75.7 (overbought)"
-    },
-    {
-     "name": "Monthly Reversal",
-     "score": -0.49,
-     "detail": "+11.6% over 21 bars (market cap unknown, no size adjustment, chase above +12%)"
-    }
-   ],
-   "trendComposite": 0.5,
-   "mrComposite": -0.737
+   "trendComposite": 0.5
   },
   {
    "symbol": "AAPL",
@@ -785,25 +515,7 @@
      "detail": "histogram +0.032 (rising)"
     }
    ],
-   "meanReversion": [
-    {
-     "name": "Z-Score Reversion",
-     "score": -0.82,
-     "detail": "z=1.64 vs SMA20 (300.77)"
-    },
-    {
-     "name": "Contrarian RSI",
-     "score": -0.94,
-     "detail": "RSI 73.5 (overbought)"
-    },
-    {
-     "name": "Monthly Reversal",
-     "score": -0.52,
-     "detail": "+12.5% over 21 bars (market cap unknown, no size adjustment, chase above +12%)"
-    }
-   ],
-   "trendComposite": 0.582,
-   "mrComposite": -0.76
+   "trendComposite": 0.582
   },
   {
    "symbol": "AAPL",
@@ -835,25 +547,7 @@
      "detail": "histogram -3.467 (rising)"
     }
    ],
-   "meanReversion": [
-    {
-     "name": "Z-Score Reversion",
-     "score": 0.61,
-     "detail": "z=-1.23 vs SMA20 (304.24)"
-    },
-    {
-     "name": "Contrarian RSI",
-     "score": 0.07,
-     "detail": "RSI 48.3 (neutral)"
-    },
-    {
-     "name": "Monthly Reversal",
-     "score": -0.01,
-     "detail": "+0.3% over 21 bars (market cap unknown, no size adjustment, chase above +12%)"
-    }
-   ],
-   "trendComposite": 0.084,
-   "mrComposite": 0.223
+   "trendComposite": 0.084
   },
   {
    "symbol": "AAPL",
@@ -885,25 +579,7 @@
      "detail": "histogram -1.842 (rising)"
     }
    ],
-   "meanReversion": [
-    {
-     "name": "Z-Score Reversion",
-     "score": 0.5,
-     "detail": "z=-1.00 vs SMA20 (302.27)"
-    },
-    {
-     "name": "Contrarian RSI",
-     "score": 0.1,
-     "detail": "RSI 47.4 (neutral)"
-    },
-    {
-     "name": "Monthly Reversal",
-     "score": 0.15,
-     "detail": "-3.5% over 21 bars (market cap unknown, no size adjustment, chase above +12%)"
-    }
-   ],
-   "trendComposite": -0.128,
-   "mrComposite": 0.25
+   "trendComposite": -0.128
   },
   {
    "symbol": "AAPL",
@@ -935,25 +611,7 @@
      "detail": "histogram +0.158 (rising)"
     }
    ],
-   "meanReversion": [
-    {
-     "name": "Z-Score Reversion",
-     "score": -0.81,
-     "detail": "z=1.62 vs SMA20 (294.80)"
-    },
-    {
-     "name": "Contrarian RSI",
-     "score": -0.41,
-     "detail": "RSI 60.4 (neutral)"
-    },
-    {
-     "name": "Monthly Reversal",
-     "score": 0.09,
-     "detail": "-2.1% over 21 bars (market cap unknown, no size adjustment, chase above +12%)"
-    }
-   ],
-   "trendComposite": 0.124,
-   "mrComposite": -0.377
+   "trendComposite": 0.124
   },
   {
    "symbol": "AAPL",
@@ -985,25 +643,7 @@
      "detail": "histogram +2.243 (falling)"
     }
    ],
-   "meanReversion": [
-    {
-     "name": "Z-Score Reversion",
-     "score": -0.59,
-     "detail": "z=1.18 vs SMA20 (300.37)"
-    },
-    {
-     "name": "Contrarian RSI",
-     "score": -0.46,
-     "detail": "RSI 61.4 (neutral)"
-    },
-    {
-     "name": "Monthly Reversal",
-     "score": -0.27,
-     "detail": "+6.5% over 21 bars (market cap unknown, no size adjustment, chase above +12%)"
-    }
-   ],
-   "trendComposite": 0.28,
-   "mrComposite": -0.44
+   "trendComposite": 0.28
   },
   {
    "symbol": "AAPL",
@@ -1035,25 +675,7 @@
      "detail": "histogram +0.749 (falling)"
     }
    ],
-   "meanReversion": [
-    {
-     "name": "Z-Score Reversion",
-     "score": -0.3,
-     "detail": "z=0.59 vs SMA20 (311.49)"
-    },
-    {
-     "name": "Contrarian RSI",
-     "score": -0.34,
-     "detail": "RSI 58.4 (neutral)"
-    },
-    {
-     "name": "Monthly Reversal",
-     "score": -0.39,
-     "detail": "+9.3% over 21 bars (market cap unknown, no size adjustment, chase above +12%)"
-    }
-   ],
-   "trendComposite": 0.34,
-   "mrComposite": -0.343
+   "trendComposite": 0.34
   },
   {
    "symbol": "AAPL",
@@ -1085,25 +707,7 @@
      "detail": "histogram -2.831 (falling)"
     }
    ],
-   "meanReversion": [
-    {
-     "name": "Z-Score Reversion",
-     "score": 0.97,
-     "detail": "z=-1.94 vs SMA20 (323.90)"
-    },
-    {
-     "name": "Contrarian RSI",
-     "score": 0.38,
-     "detail": "RSI 40.4 (neutral)"
-    },
-    {
-     "name": "Monthly Reversal",
-     "score": 0.07,
-     "detail": "-1.7% over 21 bars (market cap unknown, no size adjustment, chase above +12%)"
-    }
-   ],
-   "trendComposite": -0.332,
-   "mrComposite": 0.473
+   "trendComposite": -0.332
   },
   {
    "symbol": "AAPL",
@@ -1135,25 +739,7 @@
      "detail": "histogram -3.164 (falling)"
     }
    ],
-   "meanReversion": [
-    {
-     "name": "Z-Score Reversion",
-     "score": 0.75,
-     "detail": "z=-1.49 vs SMA20 (321.22)"
-    },
-    {
-     "name": "Contrarian RSI",
-     "score": 0.39,
-     "detail": "RSI 40.2 (neutral)"
-    },
-    {
-     "name": "Monthly Reversal",
-     "score": 0.17,
-     "detail": "-4.0% over 21 bars (market cap unknown, no size adjustment, chase above +12%)"
-    }
-   ],
-   "trendComposite": -0.42,
-   "mrComposite": 0.437
+   "trendComposite": -0.42
   },
   {
    "symbol": "AAPL",
@@ -1185,25 +771,7 @@
      "detail": "histogram -0.282 (rising)"
     }
    ],
-   "meanReversion": [
-    {
-     "name": "Z-Score Reversion",
-     "score": 0.21,
-     "detail": "z=-0.42 vs SMA20 (314.34)"
-    },
-    {
-     "name": "Contrarian RSI",
-     "score": 0.13,
-     "detail": "RSI 46.8 (neutral)"
-    },
-    {
-     "name": "Monthly Reversal",
-     "score": 0.16,
-     "detail": "-3.8% over 21 bars (market cap unknown, no size adjustment, chase above +12%)"
-    }
-   ],
-   "trendComposite": -0.164,
-   "mrComposite": 0.167
+   "trendComposite": -0.164
   },
   {
    "symbol": "AAPL",
@@ -1235,25 +803,7 @@
      "detail": "histogram +1.360 (rising)"
     }
    ],
-   "meanReversion": [
-    {
-     "name": "Z-Score Reversion",
-     "score": -1,
-     "detail": "z=2.56 vs SMA20 (311.32)"
-    },
-    {
-     "name": "Contrarian RSI",
-     "score": -0.43,
-     "detail": "RSI 60.8 (neutral)"
-    },
-    {
-     "name": "Monthly Reversal",
-     "score": -0.3,
-     "detail": "+7.2% over 21 bars (market cap unknown, no size adjustment, chase above +12%)"
-    }
-   ],
-   "trendComposite": 0.526,
-   "mrComposite": -0.577
+   "trendComposite": 0.526
   },
   {
    "symbol": "AAPL",
@@ -1285,25 +835,7 @@
      "detail": "histogram +1.141 (rising)"
     }
    ],
-   "meanReversion": [
-    {
-     "name": "Z-Score Reversion",
-     "score": -1,
-     "detail": "z=2.11 vs SMA20 (316.63)"
-    },
-    {
-     "name": "Contrarian RSI",
-     "score": -0.51,
-     "detail": "RSI 62.8 (neutral)"
-    },
-    {
-     "name": "Monthly Reversal",
-     "score": -0.41,
-     "detail": "+9.9% over 21 bars (market cap unknown, no size adjustment, chase above +12%)"
-    }
-   ],
-   "trendComposite": 0.548,
-   "mrComposite": -0.64
+   "trendComposite": 0.548
   },
   {
    "symbol": "AAPL",
@@ -1335,25 +867,7 @@
      "detail": "histogram +1.562 (falling)"
     }
    ],
-   "meanReversion": [
-    {
-     "name": "Z-Score Reversion",
-     "score": -0.78,
-     "detail": "z=1.55 vs SMA20 (325.59)"
-    },
-    {
-     "name": "Contrarian RSI",
-     "score": -0.71,
-     "detail": "RSI 67.8 (neutral)"
-    },
-    {
-     "name": "Monthly Reversal",
-     "score": -0.41,
-     "detail": "+9.8% over 21 bars (market cap unknown, no size adjustment, chase above +12%)"
-    }
-   ],
-   "trendComposite": 0.4,
-   "mrComposite": -0.633
+   "trendComposite": 0.4
   },
   {
    "symbol": "AAPL",
@@ -1385,25 +899,7 @@
      "detail": "histogram -0.769 (falling)"
     }
    ],
-   "meanReversion": [
-    {
-     "name": "Z-Score Reversion",
-     "score": 0.09,
-     "detail": "z=-0.18 vs SMA20 (331.62)"
-    },
-    {
-     "name": "Contrarian RSI",
-     "score": -0.06,
-     "detail": "RSI 51.5 (neutral)"
-    },
-    {
-     "name": "Monthly Reversal",
-     "score": -0.07,
-     "detail": "+1.6% over 21 bars (market cap unknown, no size adjustment, chase above +12%)"
-    }
-   ],
-   "trendComposite": 0.142,
-   "mrComposite": -0.013
+   "trendComposite": 0.142
   },
   {
    "symbol": "AAPL",
@@ -1435,25 +931,7 @@
      "detail": "histogram -0.035 (rising)"
     }
    ],
-   "meanReversion": [
-    {
-     "name": "Z-Score Reversion",
-     "score": -0.75,
-     "detail": "z=1.50 vs SMA20 (335.78)"
-    },
-    {
-     "name": "Contrarian RSI",
-     "score": -0.39,
-     "detail": "RSI 59.8 (neutral)"
-    },
-    {
-     "name": "Monthly Reversal",
-     "score": -0.11,
-     "detail": "+2.6% over 21 bars (market cap unknown, no size adjustment, chase above +12%)"
-    }
-   ],
-   "trendComposite": 0.226,
-   "mrComposite": -0.417
+   "trendComposite": 0.226
   },
   {
    "symbol": "AAPL",
@@ -1485,25 +963,7 @@
      "detail": "histogram -0.123 (rising)"
     }
    ],
-   "meanReversion": [
-    {
-     "name": "Z-Score Reversion",
-     "score": -0.68,
-     "detail": "z=1.35 vs SMA20 (337.96)"
-    },
-    {
-     "name": "Contrarian RSI",
-     "score": -0.38,
-     "detail": "RSI 59.4 (neutral)"
-    },
-    {
-     "name": "Monthly Reversal",
-     "score": -0.05,
-     "detail": "+1.2% over 21 bars (market cap unknown, no size adjustment, chase above +12%)"
-    }
-   ],
-   "trendComposite": 0.236,
-   "mrComposite": -0.37
+   "trendComposite": 0.236
   },
   {
    "symbol": "AAPL",
@@ -1535,25 +995,7 @@
      "detail": "histogram -0.349 (falling)"
     }
    ],
-   "meanReversion": [
-    {
-     "name": "Z-Score Reversion",
-     "score": -0.29,
-     "detail": "z=0.58 vs SMA20 (342.08)"
-    },
-    {
-     "name": "Contrarian RSI",
-     "score": -0.21,
-     "detail": "RSI 55.3 (neutral)"
-    },
-    {
-     "name": "Monthly Reversal",
-     "score": -0.18,
-     "detail": "+4.3% over 21 bars (market cap unknown, no size adjustment, chase above +12%)"
-    }
-   ],
-   "trendComposite": 0.074,
-   "mrComposite": -0.227
+   "trendComposite": 0.074
   },
   {
    "symbol": "NVDA",
@@ -1585,25 +1027,7 @@
      "detail": "insufficient data"
     }
    ],
-   "meanReversion": [
-    {
-     "name": "Z-Score Reversion",
-     "score": 0,
-     "detail": "insufficient data"
-    },
-    {
-     "name": "Contrarian RSI",
-     "score": 0,
-     "detail": "insufficient data"
-    },
-    {
-     "name": "Monthly Reversal",
-     "score": 0,
-     "detail": "insufficient data: 5 bars, need 22"
-    }
-   ],
-   "trendComposite": 0,
-   "mrComposite": 0
+   "trendComposite": 0
   },
   {
    "symbol": "NVDA",
@@ -1635,25 +1059,7 @@
      "detail": "insufficient data"
     }
    ],
-   "meanReversion": [
-    {
-     "name": "Z-Score Reversion",
-     "score": 0,
-     "detail": "insufficient data"
-    },
-    {
-     "name": "Contrarian RSI",
-     "score": 0,
-     "detail": "insufficient data"
-    },
-    {
-     "name": "Monthly Reversal",
-     "score": 0,
-     "detail": "insufficient data: 12 bars, need 22"
-    }
-   ],
-   "trendComposite": 0,
-   "mrComposite": 0
+   "trendComposite": 0
   },
   {
    "symbol": "NVDA",
@@ -1685,25 +1091,7 @@
      "detail": "insufficient data"
     }
    ],
-   "meanReversion": [
-    {
-     "name": "Z-Score Reversion",
-     "score": 0,
-     "detail": "insufficient data"
-    },
-    {
-     "name": "Contrarian RSI",
-     "score": 0.28,
-     "detail": "RSI 43.0 (neutral)"
-    },
-    {
-     "name": "Monthly Reversal",
-     "score": 0,
-     "detail": "insufficient data: 19 bars, need 22"
-    }
-   ],
-   "trendComposite": 0,
-   "mrComposite": 0.093
+   "trendComposite": 0
   },
   {
    "symbol": "NVDA",
@@ -1735,25 +1123,7 @@
      "detail": "insufficient data"
     }
    ],
-   "meanReversion": [
-    {
-     "name": "Z-Score Reversion",
-     "score": -0.69,
-     "detail": "z=1.37 vs SMA20 (186.72)"
-    },
-    {
-     "name": "Contrarian RSI",
-     "score": -0.22,
-     "detail": "RSI 55.4 (neutral)"
-    },
-    {
-     "name": "Monthly Reversal",
-     "score": -0.08,
-     "detail": "+1.9% over 21 bars (market cap unknown, no size adjustment, chase above +12%)"
-    }
-   ],
-   "trendComposite": 0.166,
-   "mrComposite": -0.33
+   "trendComposite": 0.166
   },
   {
    "symbol": "NVDA",
@@ -1785,25 +1155,7 @@
      "detail": "insufficient data"
     }
    ],
-   "meanReversion": [
-    {
-     "name": "Z-Score Reversion",
-     "score": -0.32,
-     "detail": "z=0.64 vs SMA20 (185.11)"
-    },
-    {
-     "name": "Contrarian RSI",
-     "score": -0.11,
-     "detail": "RSI 52.8 (neutral)"
-    },
-    {
-     "name": "Monthly Reversal",
-     "score": -0.08,
-     "detail": "+2.0% over 21 bars (market cap unknown, no size adjustment, chase above +12%)"
-    }
-   ],
-   "trendComposite": -0.032,
-   "mrComposite": -0.17
+   "trendComposite": -0.032
   },
   {
    "symbol": "NVDA",
@@ -1835,25 +1187,7 @@
      "detail": "histogram +0.477 (rising)"
     }
    ],
-   "meanReversion": [
-    {
-     "name": "Z-Score Reversion",
-     "score": -0.34,
-     "detail": "z=0.69 vs SMA20 (186.22)"
-    },
-    {
-     "name": "Contrarian RSI",
-     "score": -0.17,
-     "detail": "RSI 54.3 (neutral)"
-    },
-    {
-     "name": "Monthly Reversal",
-     "score": -0.15,
-     "detail": "+3.5% over 21 bars (market cap unknown, no size adjustment, chase above +12%)"
-    }
-   ],
-   "trendComposite": 0.144,
-   "mrComposite": -0.22
+   "trendComposite": 0.144
   },
   {
    "symbol": "NVDA",
@@ -1885,25 +1219,7 @@
      "detail": "histogram -0.908 (falling)"
     }
    ],
-   "meanReversion": [
-    {
-     "name": "Z-Score Reversion",
-     "score": 0.43,
-     "detail": "z=-0.86 vs SMA20 (185.27)"
-    },
-    {
-     "name": "Contrarian RSI",
-     "score": 0.26,
-     "detail": "RSI 43.6 (neutral)"
-    },
-    {
-     "name": "Monthly Reversal",
-     "score": 0.24,
-     "detail": "-5.8% over 21 bars (market cap unknown, no size adjustment, chase above +12%)"
-    }
-   ],
-   "trendComposite": -0.282,
-   "mrComposite": 0.31
+   "trendComposite": -0.282
   },
   {
    "symbol": "NVDA",
@@ -1935,25 +1251,7 @@
      "detail": "histogram -0.125 (rising)"
     }
    ],
-   "meanReversion": [
-    {
-     "name": "Z-Score Reversion",
-     "score": 0.23,
-     "detail": "z=-0.47 vs SMA20 (185.29)"
-    },
-    {
-     "name": "Contrarian RSI",
-     "score": 0.08,
-     "detail": "RSI 47.9 (neutral)"
-    },
-    {
-     "name": "Monthly Reversal",
-     "score": 0.12,
-     "detail": "-2.9% over 21 bars (market cap unknown, no size adjustment, chase above +12%)"
-    }
-   ],
-   "trendComposite": -0.228,
-   "mrComposite": 0.143
+   "trendComposite": -0.228
   },
   {
    "symbol": "NVDA",
@@ -1985,25 +1283,7 @@
      "detail": "histogram -0.857 (falling)"
     }
    ],
-   "meanReversion": [
-    {
-     "name": "Z-Score Reversion",
-     "score": 0.65,
-     "detail": "z=-1.30 vs SMA20 (182.33)"
-    },
-    {
-     "name": "Contrarian RSI",
-     "score": 0.33,
-     "detail": "RSI 41.8 (neutral)"
-    },
-    {
-     "name": "Monthly Reversal",
-     "score": 0.31,
-     "detail": "-7.5% over 21 bars (market cap unknown, no size adjustment, chase above +12%)"
-    }
-   ],
-   "trendComposite": -0.358,
-   "mrComposite": 0.43
+   "trendComposite": -0.358
   },
   {
    "symbol": "NVDA",
@@ -2035,25 +1315,7 @@
      "detail": "histogram -0.427 (rising)"
     }
    ],
-   "meanReversion": [
-    {
-     "name": "Z-Score Reversion",
-     "score": 0.19,
-     "detail": "z=-0.39 vs SMA20 (177.92)"
-    },
-    {
-     "name": "Contrarian RSI",
-     "score": 0.11,
-     "detail": "RSI 47.2 (neutral)"
-    },
-    {
-     "name": "Monthly Reversal",
-     "score": 0.1,
-     "detail": "-2.4% over 21 bars (market cap unknown, no size adjustment, chase above +12%)"
-    }
-   ],
-   "trendComposite": -0.28,
-   "mrComposite": 0.133
+   "trendComposite": -0.28
   },
   {
    "symbol": "NVDA",
@@ -2085,25 +1347,7 @@
      "detail": "histogram +2.032 (rising)"
     }
    ],
-   "meanReversion": [
-    {
-     "name": "Z-Score Reversion",
-     "score": -0.95,
-     "detail": "z=1.90 vs SMA20 (177.87)"
-    },
-    {
-     "name": "Contrarian RSI",
-     "score": -0.47,
-     "detail": "RSI 61.9 (neutral)"
-    },
-    {
-     "name": "Monthly Reversal",
-     "score": -0.14,
-     "detail": "+3.4% over 21 bars (market cap unknown, no size adjustment, chase above +12%)"
-    }
-   ],
-   "trendComposite": 0.46,
-   "mrComposite": -0.52
+   "trendComposite": 0.46
   },
   {
    "symbol": "NVDA",
@@ -2135,25 +1379,7 @@
      "detail": "histogram +2.312 (falling)"
     }
    ],
-   "meanReversion": [
-    {
-     "name": "Z-Score Reversion",
-     "score": -0.7,
-     "detail": "z=1.41 vs SMA20 (185.48)"
-    },
-    {
-     "name": "Contrarian RSI",
-     "score": -0.78,
-     "detail": "RSI 69.5 (neutral)"
-    },
-    {
-     "name": "Monthly Reversal",
-     "score": -0.64,
-     "detail": "+15.3% over 21 bars (market cap unknown, no size adjustment, chase above +12%)"
-    }
-   ],
-   "trendComposite": 0.34,
-   "mrComposite": -0.707
+   "trendComposite": 0.34
   },
   {
    "symbol": "NVDA",
@@ -2185,25 +1411,7 @@
      "detail": "histogram -0.086 (falling)"
     }
    ],
-   "meanReversion": [
-    {
-     "name": "Z-Score Reversion",
-     "score": -0.06,
-     "detail": "z=0.11 vs SMA20 (197.22)"
-    },
-    {
-     "name": "Contrarian RSI",
-     "score": -0.14,
-     "detail": "RSI 53.5 (neutral)"
-    },
-    {
-     "name": "Monthly Reversal",
-     "score": -0.54,
-     "detail": "+12.9% over 21 bars (market cap unknown, no size adjustment, chase above +12%)"
-    }
-   ],
-   "trendComposite": 0.132,
-   "mrComposite": -0.247
+   "trendComposite": 0.132
   },
   {
    "symbol": "NVDA",
@@ -2235,25 +1443,7 @@
      "detail": "histogram +1.104 (rising)"
     }
    ],
-   "meanReversion": [
-    {
-     "name": "Z-Score Reversion",
-     "score": -0.97,
-     "detail": "z=1.94 vs SMA20 (205.90)"
-    },
-    {
-     "name": "Contrarian RSI",
-     "score": -0.77,
-     "detail": "RSI 69.3 (neutral)"
-    },
-    {
-     "name": "Monthly Reversal",
-     "score": -0.69,
-     "detail": "+16.6% over 21 bars (market cap unknown, no size adjustment, chase above +12%)"
-    }
-   ],
-   "trendComposite": 0.5,
-   "mrComposite": -0.81
+   "trendComposite": 0.5
   },
   {
    "symbol": "NVDA",
@@ -2285,25 +1475,7 @@
      "detail": "histogram -0.183 (falling)"
     }
    ],
-   "meanReversion": [
-    {
-     "name": "Z-Score Reversion",
-     "score": -0.25,
-     "detail": "z=0.49 vs SMA20 (214.39)"
-    },
-    {
-     "name": "Contrarian RSI",
-     "score": -0.31,
-     "detail": "RSI 57.7 (neutral)"
-    },
-    {
-     "name": "Monthly Reversal",
-     "score": -0.35,
-     "detail": "+8.4% over 21 bars (market cap unknown, no size adjustment, chase above +12%)"
-    }
-   ],
-   "trendComposite": 0.184,
-   "mrComposite": -0.303
+   "trendComposite": 0.184
   },
   {
    "symbol": "NVDA",
@@ -2335,25 +1507,7 @@
      "detail": "histogram -1.083 (rising)"
     }
    ],
-   "meanReversion": [
-    {
-     "name": "Z-Score Reversion",
-     "score": -0.3,
-     "detail": "z=0.61 vs SMA20 (217.97)"
-    },
-    {
-     "name": "Contrarian RSI",
-     "score": -0.35,
-     "detail": "RSI 58.8 (neutral)"
-    },
-    {
-     "name": "Monthly Reversal",
-     "score": -0.51,
-     "detail": "+12.3% over 21 bars (market cap unknown, no size adjustment, chase above +12%)"
-    }
-   ],
-   "trendComposite": 0.12,
-   "mrComposite": -0.387
+   "trendComposite": 0.12
   },
   {
    "symbol": "NVDA",
@@ -2385,25 +1539,7 @@
      "detail": "histogram -2.745 (rising)"
     }
    ],
-   "meanReversion": [
-    {
-     "name": "Z-Score Reversion",
-     "score": 0.68,
-     "detail": "z=-1.36 vs SMA20 (216.15)"
-    },
-    {
-     "name": "Contrarian RSI",
-     "score": 0.2,
-     "detail": "RSI 44.9 (neutral)"
-    },
-    {
-     "name": "Monthly Reversal",
-     "score": 0.3,
-     "detail": "-7.2% over 21 bars (market cap unknown, no size adjustment, chase above +12%)"
-    }
-   ],
-   "trendComposite": -0.2,
-   "mrComposite": 0.393
+   "trendComposite": -0.2
   },
   {
    "symbol": "NVDA",
@@ -2435,25 +1571,7 @@
      "detail": "histogram -1.228 (falling)"
     }
    ],
-   "meanReversion": [
-    {
-     "name": "Z-Score Reversion",
-     "score": 0.81,
-     "detail": "z=-1.63 vs SMA20 (210.49)"
-    },
-    {
-     "name": "Contrarian RSI",
-     "score": 0.28,
-     "detail": "RSI 42.9 (neutral)"
-    },
-    {
-     "name": "Monthly Reversal",
-     "score": 0.37,
-     "detail": "-8.9% over 21 bars (market cap unknown, no size adjustment, chase above +12%)"
-    }
-   ],
-   "trendComposite": -0.382,
-   "mrComposite": 0.487
+   "trendComposite": -0.382
   },
   {
    "symbol": "NVDA",
@@ -2485,25 +1603,7 @@
      "detail": "histogram -1.029 (rising)"
     }
    ],
-   "meanReversion": [
-    {
-     "name": "Z-Score Reversion",
-     "score": 0.65,
-     "detail": "z=-1.31 vs SMA20 (203.49)"
-    },
-    {
-     "name": "Contrarian RSI",
-     "score": 0.34,
-     "detail": "RSI 41.5 (neutral)"
-    },
-    {
-     "name": "Monthly Reversal",
-     "score": 0.52,
-     "detail": "-12.6% over 21 bars (market cap unknown, no size adjustment, chase above +12%)"
-    }
-   ],
-   "trendComposite": -0.28,
-   "mrComposite": 0.503
+   "trendComposite": -0.28
   },
   {
    "symbol": "NVDA",
@@ -2535,25 +1635,7 @@
      "detail": "histogram +1.677 (rising)"
     }
    ],
-   "meanReversion": [
-    {
-     "name": "Z-Score Reversion",
-     "score": -0.77,
-     "detail": "z=1.53 vs SMA20 (202.22)"
-    },
-    {
-     "name": "Contrarian RSI",
-     "score": -0.25,
-     "detail": "RSI 56.2 (neutral)"
-    },
-    {
-     "name": "Monthly Reversal",
-     "score": -0.14,
-     "detail": "+3.4% over 21 bars (market cap unknown, no size adjustment, chase above +12%)"
-    }
-   ],
-   "trendComposite": 0.34,
-   "mrComposite": -0.387
+   "trendComposite": 0.34
   },
   {
    "symbol": "NVDA",
@@ -2585,25 +1667,7 @@
      "detail": "histogram +1.048 (falling)"
     }
    ],
-   "meanReversion": [
-    {
-     "name": "Z-Score Reversion",
-     "score": -0.47,
-     "detail": "z=0.94 vs SMA20 (202.78)"
-    },
-    {
-     "name": "Contrarian RSI",
-     "score": -0.11,
-     "detail": "RSI 52.7 (neutral)"
-    },
-    {
-     "name": "Monthly Reversal",
-     "score": -0.18,
-     "detail": "+4.4% over 21 bars (market cap unknown, no size adjustment, chase above +12%)"
-    }
-   ],
-   "trendComposite": 0.13,
-   "mrComposite": -0.253
+   "trendComposite": 0.13
   },
   {
    "symbol": "NVDA",
@@ -2635,25 +1699,7 @@
      "detail": "histogram -0.092 (rising)"
     }
    ],
-   "meanReversion": [
-    {
-     "name": "Z-Score Reversion",
-     "score": -0.23,
-     "detail": "z=0.46 vs SMA20 (203.85)"
-    },
-    {
-     "name": "Contrarian RSI",
-     "score": -0.12,
-     "detail": "RSI 53.1 (neutral)"
-    },
-    {
-     "name": "Monthly Reversal",
-     "score": -0.25,
-     "detail": "+6.1% over 21 bars (market cap unknown, no size adjustment, chase above +12%)"
-    }
-   ],
-   "trendComposite": -0.13,
-   "mrComposite": -0.2
+   "trendComposite": -0.13
   },
   {
    "symbol": "NVDA",
@@ -2685,25 +1731,7 @@
      "detail": "histogram +2.267 (rising)"
     }
    ],
-   "meanReversion": [
-    {
-     "name": "Z-Score Reversion",
-     "score": -0.82,
-     "detail": "z=1.65 vs SMA20 (208.38)"
-    },
-    {
-     "name": "Contrarian RSI",
-     "score": -0.49,
-     "detail": "RSI 62.2 (neutral)"
-    },
-    {
-     "name": "Monthly Reversal",
-     "score": -0.24,
-     "detail": "+5.8% over 21 bars (market cap unknown, no size adjustment, chase above +12%)"
-    }
-   ],
-   "trendComposite": 0.46,
-   "mrComposite": -0.517
+   "trendComposite": 0.46
   },
   {
    "symbol": "NVDA",
@@ -2735,25 +1763,7 @@
      "detail": "histogram -0.317 (falling)"
     }
    ],
-   "meanReversion": [
-    {
-     "name": "Z-Score Reversion",
-     "score": -0.07,
-     "detail": "z=0.14 vs SMA20 (213.18)"
-    },
-    {
-     "name": "Contrarian RSI",
-     "score": -0.03,
-     "detail": "RSI 50.9 (neutral)"
-    },
-    {
-     "name": "Monthly Reversal",
-     "score": -0.12,
-     "detail": "+2.9% over 21 bars (market cap unknown, no size adjustment, chase above +12%)"
-    }
-   ],
-   "trendComposite": 0.11,
-   "mrComposite": -0.073
+   "trendComposite": 0.11
   },
   {
    "symbol": "NVDA",
@@ -2785,25 +1795,7 @@
      "detail": "histogram -0.435 (falling)"
     }
    ],
-   "meanReversion": [
-    {
-     "name": "Z-Score Reversion",
-     "score": 0.16,
-     "detail": "z=-0.31 vs SMA20 (219.03)"
-    },
-    {
-     "name": "Contrarian RSI",
-     "score": -0.07,
-     "detail": "RSI 51.8 (neutral)"
-    },
-    {
-     "name": "Monthly Reversal",
-     "score": -0.22,
-     "detail": "+5.2% over 21 bars (market cap unknown, no size adjustment, chase above +12%)"
-    }
-   ],
-   "trendComposite": 0.082,
-   "mrComposite": -0.043
+   "trendComposite": 0.082
   },
   {
    "symbol": "NVDA",
@@ -2835,25 +1827,7 @@
      "detail": "histogram -0.616 (falling)"
     }
    ],
-   "meanReversion": [
-    {
-     "name": "Z-Score Reversion",
-     "score": 0.16,
-     "detail": "z=-0.31 vs SMA20 (220.16)"
-    },
-    {
-     "name": "Contrarian RSI",
-     "score": 0.01,
-     "detail": "RSI 49.7 (neutral)"
-    },
-    {
-     "name": "Monthly Reversal",
-     "score": 0.11,
-     "detail": "-2.6% over 21 bars (market cap unknown, no size adjustment, chase above +12%)"
-    }
-   ],
-   "trendComposite": 0.014,
-   "mrComposite": 0.093
+   "trendComposite": 0.014
   },
   {
    "symbol": "NVDA",
@@ -2885,25 +1859,7 @@
      "detail": "histogram +0.391 (rising)"
     }
    ],
-   "meanReversion": [
-    {
-     "name": "Z-Score Reversion",
-     "score": -0.66,
-     "detail": "z=1.32 vs SMA20 (220.53)"
-    },
-    {
-     "name": "Contrarian RSI",
-     "score": -0.39,
-     "detail": "RSI 59.7 (neutral)"
-    },
-    {
-     "name": "Monthly Reversal",
-     "score": -0.27,
-     "detail": "+6.6% over 21 bars (market cap unknown, no size adjustment, chase above +12%)"
-    }
-   ],
-   "trendComposite": 0.222,
-   "mrComposite": -0.44
+   "trendComposite": 0.222
   },
   {
    "symbol": "NVDA",
@@ -2935,25 +1891,7 @@
      "detail": "histogram +0.546 (rising)"
     }
    ],
-   "meanReversion": [
-    {
-     "name": "Z-Score Reversion",
-     "score": -0.62,
-     "detail": "z=1.24 vs SMA20 (223.51)"
-    },
-    {
-     "name": "Contrarian RSI",
-     "score": -0.4,
-     "detail": "RSI 60.1 (neutral)"
-    },
-    {
-     "name": "Monthly Reversal",
-     "score": -0.26,
-     "detail": "+6.2% over 21 bars (market cap unknown, no size adjustment, chase above +12%)"
-    }
-   ],
-   "trendComposite": 0.348,
-   "mrComposite": -0.427
+   "trendComposite": 0.348
   },
   {
    "symbol": "NVDA",
@@ -2985,25 +1923,7 @@
      "detail": "histogram -0.493 (falling)"
     }
    ],
-   "meanReversion": [
-    {
-     "name": "Z-Score Reversion",
-     "score": 0.08,
-     "detail": "z=-0.17 vs SMA20 (227.50)"
-    },
-    {
-     "name": "Contrarian RSI",
-     "score": 0.02,
-     "detail": "RSI 49.5 (neutral)"
-    },
-    {
-     "name": "Monthly Reversal",
-     "score": -0.15,
-     "detail": "+3.7% over 21 bars (market cap unknown, no size adjustment, chase above +12%)"
-    }
-   ],
-   "trendComposite": 0.036,
-   "mrComposite": -0.017
+   "trendComposite": 0.036
   },
   {
    "symbol": "NVDA",
@@ -3035,25 +1955,7 @@
      "detail": "histogram -1.827 (rising)"
     }
    ],
-   "meanReversion": [
-    {
-     "name": "Z-Score Reversion",
-     "score": 0.34,
-     "detail": "z=-0.68 vs SMA20 (226.87)"
-    },
-    {
-     "name": "Contrarian RSI",
-     "score": 0.05,
-     "detail": "RSI 48.8 (neutral)"
-    },
-    {
-     "name": "Monthly Reversal",
-     "score": 0.13,
-     "detail": "-3.0% over 21 bars (market cap unknown, no size adjustment, chase above +12%)"
-    }
-   ],
-   "trendComposite": -0.2,
-   "mrComposite": 0.173
+   "trendComposite": -0.2
   },
   {
    "symbol": "NVDA",
@@ -3085,25 +1987,7 @@
      "detail": "histogram -1.412 (falling)"
     }
    ],
-   "meanReversion": [
-    {
-     "name": "Z-Score Reversion",
-     "score": 0.88,
-     "detail": "z=-1.76 vs SMA20 (221.46)"
-    },
-    {
-     "name": "Contrarian RSI",
-     "score": 0.62,
-     "detail": "RSI 34.6 (neutral)"
-    },
-    {
-     "name": "Monthly Reversal",
-     "score": 0.47,
-     "detail": "-11.4% over 21 bars (market cap unknown, no size adjustment, chase above +12%)"
-    }
-   ],
-   "trendComposite": -0.538,
-   "mrComposite": 0.657
+   "trendComposite": -0.538
   },
   {
    "symbol": "KO",
@@ -3135,25 +2019,7 @@
      "detail": "insufficient data"
     }
    ],
-   "meanReversion": [
-    {
-     "name": "Z-Score Reversion",
-     "score": 0,
-     "detail": "insufficient data"
-    },
-    {
-     "name": "Contrarian RSI",
-     "score": 0,
-     "detail": "insufficient data"
-    },
-    {
-     "name": "Monthly Reversal",
-     "score": 0,
-     "detail": "insufficient data: 5 bars, need 22"
-    }
-   ],
-   "trendComposite": 0,
-   "mrComposite": 0
+   "trendComposite": 0
   },
   {
    "symbol": "KO",
@@ -3185,25 +2051,7 @@
      "detail": "insufficient data"
     }
    ],
-   "meanReversion": [
-    {
-     "name": "Z-Score Reversion",
-     "score": 0,
-     "detail": "insufficient data"
-    },
-    {
-     "name": "Contrarian RSI",
-     "score": 0,
-     "detail": "insufficient data"
-    },
-    {
-     "name": "Monthly Reversal",
-     "score": 0,
-     "detail": "insufficient data: 12 bars, need 22"
-    }
-   ],
-   "trendComposite": 0,
-   "mrComposite": 0
+   "trendComposite": 0
   },
   {
    "symbol": "KO",
@@ -3235,25 +2083,7 @@
      "detail": "insufficient data"
     }
    ],
-   "meanReversion": [
-    {
-     "name": "Z-Score Reversion",
-     "score": 0,
-     "detail": "insufficient data"
-    },
-    {
-     "name": "Contrarian RSI",
-     "score": -0.48,
-     "detail": "RSI 61.9 (neutral)"
-    },
-    {
-     "name": "Monthly Reversal",
-     "score": 0,
-     "detail": "insufficient data: 19 bars, need 22"
-    }
-   ],
-   "trendComposite": 0,
-   "mrComposite": -0.16
+   "trendComposite": 0
   },
   {
    "symbol": "KO",
@@ -3285,25 +2115,7 @@
      "detail": "insufficient data"
     }
    ],
-   "meanReversion": [
-    {
-     "name": "Z-Score Reversion",
-     "score": -0.93,
-     "detail": "z=1.87 vs SMA20 (71.12)"
-    },
-    {
-     "name": "Contrarian RSI",
-     "score": -0.83,
-     "detail": "RSI 70.8 (overbought)"
-    },
-    {
-     "name": "Monthly Reversal",
-     "score": -0.28,
-     "detail": "+6.8% over 21 bars (market cap unknown, no size adjustment, chase above +12%)"
-    }
-   ],
-   "trendComposite": 0.5,
-   "mrComposite": -0.68
+   "trendComposite": 0.5
   },
   {
    "symbol": "KO",
@@ -3335,25 +2147,7 @@
      "detail": "insufficient data"
     }
    ],
-   "meanReversion": [
-    {
-     "name": "Z-Score Reversion",
-     "score": -0.5,
-     "detail": "z=1.00 vs SMA20 (74.07)"
-    },
-    {
-     "name": "Contrarian RSI",
-     "score": -0.6,
-     "detail": "RSI 65.0 (neutral)"
-    },
-    {
-     "name": "Monthly Reversal",
-     "score": -0.37,
-     "detail": "+8.9% over 21 bars (market cap unknown, no size adjustment, chase above +12%)"
-    }
-   ],
-   "trendComposite": 0.26,
-   "mrComposite": -0.49
+   "trendComposite": 0.26
   },
   {
    "symbol": "KO",
@@ -3385,25 +2179,7 @@
      "detail": "histogram -0.020 (falling)"
     }
    ],
-   "meanReversion": [
-    {
-     "name": "Z-Score Reversion",
-     "score": -0.61,
-     "detail": "z=1.21 vs SMA20 (76.81)"
-    },
-    {
-     "name": "Contrarian RSI",
-     "score": -0.81,
-     "detail": "RSI 70.2 (overbought)"
-    },
-    {
-     "name": "Monthly Reversal",
-     "score": -0.45,
-     "detail": "+10.9% over 21 bars (market cap unknown, no size adjustment, chase above +12%)"
-    }
-   ],
-   "trendComposite": 0.256,
-   "mrComposite": -0.623
+   "trendComposite": 0.256
   },
   {
    "symbol": "KO",
@@ -3435,25 +2211,7 @@
      "detail": "histogram -0.268 (falling)"
     }
    ],
-   "meanReversion": [
-    {
-     "name": "Z-Score Reversion",
-     "score": -0.06,
-     "detail": "z=0.11 vs SMA20 (79.20)"
-    },
-    {
-     "name": "Contrarian RSI",
-     "score": -0.33,
-     "detail": "RSI 58.3 (neutral)"
-    },
-    {
-     "name": "Monthly Reversal",
-     "score": -0.25,
-     "detail": "+6.1% over 21 bars (market cap unknown, no size adjustment, chase above +12%)"
-    }
-   ],
-   "trendComposite": 0.092,
-   "mrComposite": -0.213
+   "trendComposite": 0.092
   },
   {
    "symbol": "KO",
@@ -3485,25 +2243,7 @@
      "detail": "histogram -0.578 (rising)"
     }
    ],
-   "meanReversion": [
-    {
-     "name": "Z-Score Reversion",
-     "score": 0.57,
-     "detail": "z=-1.14 vs SMA20 (79.10)"
-    },
-    {
-     "name": "Contrarian RSI",
-     "score": 0.03,
-     "detail": "RSI 49.2 (neutral)"
-    },
-    {
-     "name": "Monthly Reversal",
-     "score": -0.04,
-     "detail": "+1.0% over 21 bars (market cap unknown, no size adjustment, chase above +12%)"
-    }
-   ],
-   "trendComposite": -0.036,
-   "mrComposite": 0.187
+   "trendComposite": -0.036
   },
   {
    "symbol": "KO",
@@ -3535,25 +2275,7 @@
      "detail": "histogram -0.584 (rising)"
     }
    ],
-   "meanReversion": [
-    {
-     "name": "Z-Score Reversion",
-     "score": 0.77,
-     "detail": "z=-1.53 vs SMA20 (78.00)"
-    },
-    {
-     "name": "Contrarian RSI",
-     "score": 0.51,
-     "detail": "RSI 37.3 (neutral)"
-    },
-    {
-     "name": "Monthly Reversal",
-     "score": 0.25,
-     "detail": "-5.9% over 21 bars (market cap unknown, no size adjustment, chase above +12%)"
-    }
-   ],
-   "trendComposite": -0.32,
-   "mrComposite": 0.51
+   "trendComposite": -0.32
   },
   {
    "symbol": "KO",
@@ -3585,25 +2307,7 @@
      "detail": "histogram -0.096 (rising)"
     }
    ],
-   "meanReversion": [
-    {
-     "name": "Z-Score Reversion",
-     "score": 0.14,
-     "detail": "z=-0.28 vs SMA20 (76.39)"
-    },
-    {
-     "name": "Contrarian RSI",
-     "score": 0.09,
-     "detail": "RSI 47.8 (neutral)"
-    },
-    {
-     "name": "Monthly Reversal",
-     "score": 0.17,
-     "detail": "-4.1% over 21 bars (market cap unknown, no size adjustment, chase above +12%)"
-    }
-   ],
-   "trendComposite": -0.106,
-   "mrComposite": 0.133
+   "trendComposite": -0.106
   },
   {
    "symbol": "KO",
@@ -3635,25 +2339,7 @@
      "detail": "histogram +0.152 (falling)"
     }
    ],
-   "meanReversion": [
-    {
-     "name": "Z-Score Reversion",
-     "score": -0.08,
-     "detail": "z=0.17 vs SMA20 (76.23)"
-    },
-    {
-     "name": "Contrarian RSI",
-     "score": 0.05,
-     "detail": "RSI 48.7 (neutral)"
-    },
-    {
-     "name": "Monthly Reversal",
-     "score": 0.06,
-     "detail": "-1.5% over 21 bars (market cap unknown, no size adjustment, chase above +12%)"
-    }
-   ],
-   "trendComposite": 0.014,
-   "mrComposite": 0.01
+   "trendComposite": 0.014
   },
   {
    "symbol": "KO",
@@ -3685,25 +2371,7 @@
      "detail": "histogram -0.159 (falling)"
     }
    ],
-   "meanReversion": [
-    {
-     "name": "Z-Score Reversion",
-     "score": 0.72,
-     "detail": "z=-1.44 vs SMA20 (76.01)"
-    },
-    {
-     "name": "Contrarian RSI",
-     "score": 0.38,
-     "detail": "RSI 40.6 (neutral)"
-    },
-    {
-     "name": "Monthly Reversal",
-     "score": 0.03,
-     "detail": "-0.6% over 21 bars (market cap unknown, no size adjustment, chase above +12%)"
-    }
-   ],
-   "trendComposite": -0.208,
-   "mrComposite": 0.377
+   "trendComposite": -0.208
   },
   {
    "symbol": "KO",
@@ -3735,25 +2403,7 @@
      "detail": "histogram +0.430 (rising)"
     }
    ],
-   "meanReversion": [
-    {
-     "name": "Z-Score Reversion",
-     "score": -0.73,
-     "detail": "z=1.45 vs SMA20 (76.62)"
-    },
-    {
-     "name": "Contrarian RSI",
-     "score": -0.38,
-     "detail": "RSI 59.4 (neutral)"
-    },
-    {
-     "name": "Monthly Reversal",
-     "score": -0.14,
-     "detail": "+3.3% over 21 bars (market cap unknown, no size adjustment, chase above +12%)"
-    }
-   ],
-   "trendComposite": 0.288,
-   "mrComposite": -0.417
+   "trendComposite": 0.288
   },
   {
    "symbol": "KO",
@@ -3785,25 +2435,7 @@
      "detail": "histogram +0.275 (rising)"
     }
    ],
-   "meanReversion": [
-    {
-     "name": "Z-Score Reversion",
-     "score": -0.81,
-     "detail": "z=1.62 vs SMA20 (77.27)"
-    },
-    {
-     "name": "Contrarian RSI",
-     "score": -0.55,
-     "detail": "RSI 63.8 (neutral)"
-    },
-    {
-     "name": "Monthly Reversal",
-     "score": -0.2,
-     "detail": "+4.7% over 21 bars (market cap unknown, no size adjustment, chase above +12%)"
-    }
-   ],
-   "trendComposite": 0.428,
-   "mrComposite": -0.52
+   "trendComposite": 0.428
   },
   {
    "symbol": "KO",
@@ -3835,25 +2467,7 @@
      "detail": "histogram +0.246 (falling)"
     }
    ],
-   "meanReversion": [
-    {
-     "name": "Z-Score Reversion",
-     "score": -0.59,
-     "detail": "z=1.18 vs SMA20 (79.27)"
-    },
-    {
-     "name": "Contrarian RSI",
-     "score": -0.57,
-     "detail": "RSI 64.3 (neutral)"
-    },
-    {
-     "name": "Monthly Reversal",
-     "score": -0.37,
-     "detail": "+8.8% over 21 bars (market cap unknown, no size adjustment, chase above +12%)"
-    }
-   ],
-   "trendComposite": 0.44,
-   "mrComposite": -0.51
+   "trendComposite": 0.44
   },
   {
    "symbol": "KO",
@@ -3885,25 +2499,7 @@
      "detail": "histogram -0.402 (falling)"
     }
    ],
-   "meanReversion": [
-    {
-     "name": "Z-Score Reversion",
-     "score": 0.66,
-     "detail": "z=-1.32 vs SMA20 (80.03)"
-    },
-    {
-     "name": "Contrarian RSI",
-     "score": 0.23,
-     "detail": "RSI 44.2 (neutral)"
-    },
-    {
-     "name": "Monthly Reversal",
-     "score": 0.01,
-     "detail": "-0.2% over 21 bars (market cap unknown, no size adjustment, chase above +12%)"
-    }
-   ],
-   "trendComposite": -0.002,
-   "mrComposite": 0.3
+   "trendComposite": -0.002
   },
   {
    "symbol": "KO",
@@ -3935,25 +2531,7 @@
      "detail": "histogram +0.210 (rising)"
     }
    ],
-   "meanReversion": [
-    {
-     "name": "Z-Score Reversion",
-     "score": -0.66,
-     "detail": "z=1.32 vs SMA20 (80.46)"
-    },
-    {
-     "name": "Contrarian RSI",
-     "score": -0.42,
-     "detail": "RSI 60.6 (neutral)"
-    },
-    {
-     "name": "Monthly Reversal",
-     "score": -0.13,
-     "detail": "+3.1% over 21 bars (market cap unknown, no size adjustment, chase above +12%)"
-    }
-   ],
-   "trendComposite": 0.342,
-   "mrComposite": -0.403
+   "trendComposite": 0.342
   },
   {
    "symbol": "KO",
@@ -3985,25 +2563,7 @@
      "detail": "histogram -0.196 (rising)"
     }
    ],
-   "meanReversion": [
-    {
-     "name": "Z-Score Reversion",
-     "score": -0.04,
-     "detail": "z=0.08 vs SMA20 (80.18)"
-    },
-    {
-     "name": "Contrarian RSI",
-     "score": -0.06,
-     "detail": "RSI 51.4 (neutral)"
-    },
-    {
-     "name": "Monthly Reversal",
-     "score": 0.04,
-     "detail": "-1.1% over 21 bars (market cap unknown, no size adjustment, chase above +12%)"
-    }
-   ],
-   "trendComposite": 0.092,
-   "mrComposite": -0.02
+   "trendComposite": 0.092
   },
   {
    "symbol": "KO",
@@ -4035,25 +2595,7 @@
      "detail": "histogram +0.187 (rising)"
     }
    ],
-   "meanReversion": [
-    {
-     "name": "Z-Score Reversion",
-     "score": -0.95,
-     "detail": "z=1.89 vs SMA20 (80.96)"
-    },
-    {
-     "name": "Contrarian RSI",
-     "score": -0.55,
-     "detail": "RSI 63.7 (neutral)"
-    },
-    {
-     "name": "Monthly Reversal",
-     "score": -0.3,
-     "detail": "+7.3% over 21 bars (market cap unknown, no size adjustment, chase above +12%)"
-    }
-   ],
-   "trendComposite": 0.454,
-   "mrComposite": -0.6
+   "trendComposite": 0.454
   },
   {
    "symbol": "KO",
@@ -4085,25 +2627,7 @@
      "detail": "histogram +0.077 (falling)"
     }
    ],
-   "meanReversion": [
-    {
-     "name": "Z-Score Reversion",
-     "score": -0.38,
-     "detail": "z=0.77 vs SMA20 (81.86)"
-    },
-    {
-     "name": "Contrarian RSI",
-     "score": -0.21,
-     "detail": "RSI 55.2 (neutral)"
-    },
-    {
-     "name": "Monthly Reversal",
-     "score": -0.03,
-     "detail": "+0.7% over 21 bars (market cap unknown, no size adjustment, chase above +12%)"
-    }
-   ],
-   "trendComposite": 0.24,
-   "mrComposite": -0.207
+   "trendComposite": 0.24
   },
   {
    "symbol": "KO",
@@ -4135,25 +2659,7 @@
      "detail": "histogram -0.287 (falling)"
     }
    ],
-   "meanReversion": [
-    {
-     "name": "Z-Score Reversion",
-     "score": 0.63,
-     "detail": "z=-1.27 vs SMA20 (82.63)"
-    },
-    {
-     "name": "Contrarian RSI",
-     "score": 0.13,
-     "detail": "RSI 46.7 (neutral)"
-    },
-    {
-     "name": "Monthly Reversal",
-     "score": -0.04,
-     "detail": "+1.1% over 21 bars (market cap unknown, no size adjustment, chase above +12%)"
-    }
-   ],
-   "trendComposite": -0.162,
-   "mrComposite": 0.24
+   "trendComposite": -0.162
   },
   {
    "symbol": "KO",
@@ -4185,25 +2691,7 @@
      "detail": "histogram +0.459 (falling)"
     }
    ],
-   "meanReversion": [
-    {
-     "name": "Z-Score Reversion",
-     "score": -0.55,
-     "detail": "z=1.09 vs SMA20 (84.19)"
-    },
-    {
-     "name": "Contrarian RSI",
-     "score": -0.39,
-     "detail": "RSI 59.7 (neutral)"
-    },
-    {
-     "name": "Monthly Reversal",
-     "score": -0.13,
-     "detail": "+3.2% over 21 bars (market cap unknown, no size adjustment, chase above +12%)"
-    }
-   ],
-   "trendComposite": 0.2,
-   "mrComposite": -0.357
+   "trendComposite": 0.2
   },
   {
    "symbol": "KO",
@@ -4235,25 +2723,7 @@
      "detail": "histogram -0.067 (falling)"
     }
    ],
-   "meanReversion": [
-    {
-     "name": "Z-Score Reversion",
-     "score": -0.26,
-     "detail": "z=0.52 vs SMA20 (85.39)"
-    },
-    {
-     "name": "Contrarian RSI",
-     "score": -0.3,
-     "detail": "RSI 57.5 (neutral)"
-    },
-    {
-     "name": "Monthly Reversal",
-     "score": -0.18,
-     "detail": "+4.4% over 21 bars (market cap unknown, no size adjustment, chase above +12%)"
-    }
-   ],
-   "trendComposite": 0.184,
-   "mrComposite": -0.247
+   "trendComposite": 0.184
   },
   {
    "symbol": "KO",
@@ -4285,25 +2755,7 @@
      "detail": "histogram +0.257 (rising)"
     }
    ],
-   "meanReversion": [
-    {
-     "name": "Z-Score Reversion",
-     "score": -1,
-     "detail": "z=2.10 vs SMA20 (87.73)"
-    },
-    {
-     "name": "Contrarian RSI",
-     "score": -0.82,
-     "detail": "RSI 70.6 (overbought)"
-    },
-    {
-     "name": "Monthly Reversal",
-     "score": -0.51,
-     "detail": "+12.2% over 21 bars (market cap unknown, no size adjustment, chase above +12%)"
-    }
-   ],
-   "trendComposite": 0.356,
-   "mrComposite": -0.777
+   "trendComposite": 0.356
   },
   {
    "symbol": "KO",
@@ -4335,25 +2787,7 @@
      "detail": "histogram -0.328 (falling)"
     }
    ],
-   "meanReversion": [
-    {
-     "name": "Z-Score Reversion",
-     "score": 0.18,
-     "detail": "z=-0.36 vs SMA20 (88.64)"
-    },
-    {
-     "name": "Contrarian RSI",
-     "score": -0.02,
-     "detail": "RSI 50.4 (neutral)"
-    },
-    {
-     "name": "Monthly Reversal",
-     "score": -0.05,
-     "detail": "+1.3% over 21 bars (market cap unknown, no size adjustment, chase above +12%)"
-    }
-   ],
-   "trendComposite": 0.214,
-   "mrComposite": 0.037
+   "trendComposite": 0.214
   },
   {
    "symbol": "KO",
@@ -4385,25 +2819,7 @@
      "detail": "histogram -0.378 (rising)"
     }
    ],
-   "meanReversion": [
-    {
-     "name": "Z-Score Reversion",
-     "score": 0.29,
-     "detail": "z=-0.57 vs SMA20 (89.09)"
-    },
-    {
-     "name": "Contrarian RSI",
-     "score": -0.07,
-     "detail": "RSI 51.8 (neutral)"
-    },
-    {
-     "name": "Monthly Reversal",
-     "score": -0.08,
-     "detail": "+1.8% over 21 bars (market cap unknown, no size adjustment, chase above +12%)"
-    }
-   ],
-   "trendComposite": 0.084,
-   "mrComposite": 0.047
+   "trendComposite": 0.084
   },
   {
    "symbol": "KO",
@@ -4435,25 +2851,7 @@
      "detail": "histogram -0.208 (rising)"
     }
    ],
-   "meanReversion": [
-    {
-     "name": "Z-Score Reversion",
-     "score": 0,
-     "detail": "z=-0.00 vs SMA20 (88.61)"
-    },
-    {
-     "name": "Contrarian RSI",
-     "score": -0.1,
-     "detail": "RSI 52.5 (neutral)"
-    },
-    {
-     "name": "Monthly Reversal",
-     "score": 0.11,
-     "detail": "-2.7% over 21 bars (market cap unknown, no size adjustment, chase above +12%)"
-    }
-   ],
-   "trendComposite": 0.012,
-   "mrComposite": 0.003
+   "trendComposite": 0.012
   },
   {
    "symbol": "KO",
@@ -4485,25 +2883,7 @@
      "detail": "histogram -0.314 (falling)"
     }
    ],
-   "meanReversion": [
-    {
-     "name": "Z-Score Reversion",
-     "score": 1,
-     "detail": "z=-2.13 vs SMA20 (87.85)"
-    },
-    {
-     "name": "Contrarian RSI",
-     "score": 0.41,
-     "detail": "RSI 39.7 (neutral)"
-    },
-    {
-     "name": "Monthly Reversal",
-     "score": 0.09,
-     "detail": "-2.2% over 21 bars (market cap unknown, no size adjustment, chase above +12%)"
-    }
-   ],
-   "trendComposite": -0.312,
-   "mrComposite": 0.5
+   "trendComposite": -0.312
   },
   {
    "symbol": "KO",
@@ -4535,25 +2915,7 @@
      "detail": "histogram +0.204 (rising)"
     }
    ],
-   "meanReversion": [
-    {
-     "name": "Z-Score Reversion",
-     "score": -1,
-     "detail": "z=2.17 vs SMA20 (87.43)"
-    },
-    {
-     "name": "Contrarian RSI",
-     "score": -0.51,
-     "detail": "RSI 62.6 (neutral)"
-    },
-    {
-     "name": "Monthly Reversal",
-     "score": -0.07,
-     "detail": "+1.7% over 21 bars (market cap unknown, no size adjustment, chase above +12%)"
-    }
-   ],
-   "trendComposite": 0.252,
-   "mrComposite": -0.527
+   "trendComposite": 0.252
   },
   {
    "symbol": "KO",
@@ -4585,25 +2947,7 @@
      "detail": "histogram +0.648 (falling)"
     }
    ],
-   "meanReversion": [
-    {
-     "name": "Z-Score Reversion",
-     "score": -0.66,
-     "detail": "z=1.31 vs SMA20 (88.96)"
-    },
-    {
-     "name": "Contrarian RSI",
-     "score": -0.63,
-     "detail": "RSI 65.8 (neutral)"
-    },
-    {
-     "name": "Monthly Reversal",
-     "score": -0.19,
-     "detail": "+4.6% over 21 bars (market cap unknown, no size adjustment, chase above +12%)"
-    }
-   ],
-   "trendComposite": 0.44,
-   "mrComposite": -0.493
+   "trendComposite": 0.44
   },
   {
    "symbol": "KO",
@@ -4635,25 +2979,7 @@
      "detail": "histogram +0.077 (rising)"
     }
    ],
-   "meanReversion": [
-    {
-     "name": "Z-Score Reversion",
-     "score": -0.54,
-     "detail": "z=1.07 vs SMA20 (91.10)"
-    },
-    {
-     "name": "Contrarian RSI",
-     "score": -0.5,
-     "detail": "RSI 62.6 (neutral)"
-    },
-    {
-     "name": "Monthly Reversal",
-     "score": -0.39,
-     "detail": "+9.3% over 21 bars (market cap unknown, no size adjustment, chase above +12%)"
-    }
-   ],
-   "trendComposite": 0.416,
-   "mrComposite": -0.477
+   "trendComposite": 0.416
   },
   {
    "symbol": "XOM",
@@ -4685,25 +3011,7 @@
      "detail": "insufficient data"
     }
    ],
-   "meanReversion": [
-    {
-     "name": "Z-Score Reversion",
-     "score": 0,
-     "detail": "insufficient data"
-    },
-    {
-     "name": "Contrarian RSI",
-     "score": 0,
-     "detail": "insufficient data"
-    },
-    {
-     "name": "Monthly Reversal",
-     "score": 0,
-     "detail": "insufficient data: 5 bars, need 22"
-    }
-   ],
-   "trendComposite": 0,
-   "mrComposite": 0
+   "trendComposite": 0
   },
   {
    "symbol": "XOM",
@@ -4735,25 +3043,7 @@
      "detail": "insufficient data"
     }
    ],
-   "meanReversion": [
-    {
-     "name": "Z-Score Reversion",
-     "score": 0,
-     "detail": "insufficient data"
-    },
-    {
-     "name": "Contrarian RSI",
-     "score": 0,
-     "detail": "insufficient data"
-    },
-    {
-     "name": "Monthly Reversal",
-     "score": 0,
-     "detail": "insufficient data: 12 bars, need 22"
-    }
-   ],
-   "trendComposite": 0,
-   "mrComposite": 0
+   "trendComposite": 0
   },
   {
    "symbol": "XOM",
@@ -4785,25 +3075,7 @@
      "detail": "insufficient data"
     }
    ],
-   "meanReversion": [
-    {
-     "name": "Z-Score Reversion",
-     "score": 0,
-     "detail": "insufficient data"
-    },
-    {
-     "name": "Contrarian RSI",
-     "score": -0.89,
-     "detail": "RSI 72.3 (overbought)"
-    },
-    {
-     "name": "Monthly Reversal",
-     "score": 0,
-     "detail": "insufficient data: 19 bars, need 22"
-    }
-   ],
-   "trendComposite": 0,
-   "mrComposite": -0.297
+   "trendComposite": 0
   },
   {
    "symbol": "XOM",
@@ -4835,25 +3107,7 @@
      "detail": "insufficient data"
     }
    ],
-   "meanReversion": [
-    {
-     "name": "Z-Score Reversion",
-     "score": -0.89,
-     "detail": "z=1.77 vs SMA20 (129.93)"
-    },
-    {
-     "name": "Contrarian RSI",
-     "score": -1,
-     "detail": "RSI 80.5 (overbought)"
-    },
-    {
-     "name": "Monthly Reversal",
-     "score": -0.7,
-     "detail": "+16.9% over 21 bars (market cap unknown, no size adjustment, chase above +12%)"
-    }
-   ],
-   "trendComposite": 0.38,
-   "mrComposite": -0.863
+   "trendComposite": 0.38
   },
   {
    "symbol": "XOM",
@@ -4885,25 +3139,7 @@
      "detail": "insufficient data"
     }
    ],
-   "meanReversion": [
-    {
-     "name": "Z-Score Reversion",
-     "score": -0.88,
-     "detail": "z=1.75 vs SMA20 (138.36)"
-    },
-    {
-     "name": "Contrarian RSI",
-     "score": -1,
-     "detail": "RSI 79.5 (overbought)"
-    },
-    {
-     "name": "Monthly Reversal",
-     "score": -0.9,
-     "detail": "+21.7% over 21 bars (market cap unknown, no size adjustment, chase above +12%)"
-    }
-   ],
-   "trendComposite": 0.32,
-   "mrComposite": -0.927
+   "trendComposite": 0.32
   },
   {
    "symbol": "XOM",
@@ -4935,25 +3171,7 @@
      "detail": "histogram -0.898 (falling)"
     }
    ],
-   "meanReversion": [
-    {
-     "name": "Z-Score Reversion",
-     "score": -0.18,
-     "detail": "z=0.35 vs SMA20 (145.14)"
-    },
-    {
-     "name": "Contrarian RSI",
-     "score": -0.35,
-     "detail": "RSI 58.9 (neutral)"
-    },
-    {
-     "name": "Monthly Reversal",
-     "score": -0.43,
-     "detail": "+10.2% over 21 bars (market cap unknown, no size adjustment, chase above +12%)"
-    }
-   ],
-   "trendComposite": -0.022,
-   "mrComposite": -0.32
+   "trendComposite": -0.022
   },
   {
    "symbol": "XOM",
@@ -4985,25 +3203,7 @@
      "detail": "histogram -0.741 (falling)"
     }
    ],
-   "meanReversion": [
-    {
-     "name": "Z-Score Reversion",
-     "score": -0.38,
-     "detail": "z=0.76 vs SMA20 (149.72)"
-    },
-    {
-     "name": "Contrarian RSI",
-     "score": -0.43,
-     "detail": "RSI 60.9 (neutral)"
-    },
-    {
-     "name": "Monthly Reversal",
-     "score": -0.31,
-     "detail": "+7.4% over 21 bars (market cap unknown, no size adjustment, chase above +12%)"
-    }
-   ],
-   "trendComposite": 0.102,
-   "mrComposite": -0.373
+   "trendComposite": 0.102
   },
   {
    "symbol": "XOM",
@@ -5035,25 +3235,7 @@
      "detail": "histogram -0.746 (rising)"
     }
    ],
-   "meanReversion": [
-    {
-     "name": "Z-Score Reversion",
-     "score": -0.84,
-     "detail": "z=1.67 vs SMA20 (150.26)"
-    },
-    {
-     "name": "Contrarian RSI",
-     "score": -0.44,
-     "detail": "RSI 61.0 (neutral)"
-    },
-    {
-     "name": "Monthly Reversal",
-     "score": -0.05,
-     "detail": "+1.3% over 21 bars (market cap unknown, no size adjustment, chase above +12%)"
-    }
-   ],
-   "trendComposite": 0.38,
-   "mrComposite": -0.443
+   "trendComposite": 0.38
   },
   {
    "symbol": "XOM",
@@ -5085,25 +3267,7 @@
      "detail": "histogram +0.277 (rising)"
     }
    ],
-   "meanReversion": [
-    {
-     "name": "Z-Score Reversion",
-     "score": -0.96,
-     "detail": "z=1.92 vs SMA20 (153.48)"
-    },
-    {
-     "name": "Contrarian RSI",
-     "score": -0.78,
-     "detail": "RSI 69.5 (neutral)"
-    },
-    {
-     "name": "Monthly Reversal",
-     "score": -0.39,
-     "detail": "+9.4% over 21 bars (market cap unknown, no size adjustment, chase above +12%)"
-    }
-   ],
-   "trendComposite": 0.434,
-   "mrComposite": -0.71
+   "trendComposite": 0.434
   },
   {
    "symbol": "XOM",
@@ -5135,25 +3299,7 @@
      "detail": "histogram +0.149 (falling)"
     }
    ],
-   "meanReversion": [
-    {
-     "name": "Z-Score Reversion",
-     "score": -0.12,
-     "detail": "z=0.25 vs SMA20 (159.07)"
-    },
-    {
-     "name": "Contrarian RSI",
-     "score": -0.17,
-     "detail": "RSI 54.3 (neutral)"
-    },
-    {
-     "name": "Monthly Reversal",
-     "score": -0.25,
-     "detail": "+5.9% over 21 bars (market cap unknown, no size adjustment, chase above +12%)"
-    }
-   ],
-   "trendComposite": 0.18,
-   "mrComposite": -0.18
+   "trendComposite": 0.18
   },
   {
    "symbol": "XOM",
@@ -5185,25 +3331,7 @@
      "detail": "histogram -2.084 (falling)"
     }
    ],
-   "meanReversion": [
-    {
-     "name": "Z-Score Reversion",
-     "score": 0.79,
-     "detail": "z=-1.59 vs SMA20 (161.20)"
-    },
-    {
-     "name": "Contrarian RSI",
-     "score": 0.32,
-     "detail": "RSI 42.0 (neutral)"
-    },
-    {
-     "name": "Monthly Reversal",
-     "score": 0.02,
-     "detail": "-0.6% over 21 bars (market cap unknown, no size adjustment, chase above +12%)"
-    }
-   ],
-   "trendComposite": -0.184,
-   "mrComposite": 0.377
+   "trendComposite": -0.184
   },
   {
    "symbol": "XOM",
@@ -5235,25 +3363,7 @@
      "detail": "histogram -1.461 (rising)"
     }
    ],
-   "meanReversion": [
-    {
-     "name": "Z-Score Reversion",
-     "score": 0.49,
-     "detail": "z=-0.98 vs SMA20 (157.41)"
-    },
-    {
-     "name": "Contrarian RSI",
-     "score": 0.31,
-     "detail": "RSI 42.4 (neutral)"
-    },
-    {
-     "name": "Monthly Reversal",
-     "score": 0.3,
-     "detail": "-7.2% over 21 bars (market cap unknown, no size adjustment, chase above +12%)"
-    }
-   ],
-   "trendComposite": -0.28,
-   "mrComposite": 0.367
+   "trendComposite": -0.28
   },
   {
    "symbol": "XOM",
@@ -5285,25 +3395,7 @@
      "detail": "histogram +0.403 (rising)"
     }
    ],
-   "meanReversion": [
-    {
-     "name": "Z-Score Reversion",
-     "score": -0.05,
-     "detail": "z=0.10 vs SMA20 (152.29)"
-    },
-    {
-     "name": "Contrarian RSI",
-     "score": 0.03,
-     "detail": "RSI 49.1 (neutral)"
-    },
-    {
-     "name": "Monthly Reversal",
-     "score": 0.21,
-     "detail": "-5.0% over 21 bars (market cap unknown, no size adjustment, chase above +12%)"
-    }
-   ],
-   "trendComposite": -0.174,
-   "mrComposite": 0.063
+   "trendComposite": -0.174
   },
   {
    "symbol": "XOM",
@@ -5335,25 +3427,7 @@
      "detail": "histogram -0.089 (rising)"
     }
    ],
-   "meanReversion": [
-    {
-     "name": "Z-Score Reversion",
-     "score": -0.1,
-     "detail": "z=0.19 vs SMA20 (150.08)"
-    },
-    {
-     "name": "Contrarian RSI",
-     "score": 0.07,
-     "detail": "RSI 48.2 (neutral)"
-    },
-    {
-     "name": "Monthly Reversal",
-     "score": 0.05,
-     "detail": "-1.3% over 21 bars (market cap unknown, no size adjustment, chase above +12%)"
-    }
-   ],
-   "trendComposite": -0.212,
-   "mrComposite": 0.007
+   "trendComposite": -0.212
   },
   {
    "symbol": "XOM",
@@ -5385,25 +3459,7 @@
      "detail": "histogram +0.930 (falling)"
     }
    ],
-   "meanReversion": [
-    {
-     "name": "Z-Score Reversion",
-     "score": -0.29,
-     "detail": "z=0.57 vs SMA20 (152.75)"
-    },
-    {
-     "name": "Contrarian RSI",
-     "score": -0.09,
-     "detail": "RSI 52.3 (neutral)"
-    },
-    {
-     "name": "Monthly Reversal",
-     "score": -0.16,
-     "detail": "+3.9% over 21 bars (market cap unknown, no size adjustment, chase above +12%)"
-    }
-   ],
-   "trendComposite": 0.18,
-   "mrComposite": -0.18
+   "trendComposite": 0.18
   },
   {
    "symbol": "XOM",
@@ -5435,25 +3491,7 @@
      "detail": "histogram -0.591 (rising)"
     }
    ],
-   "meanReversion": [
-    {
-     "name": "Z-Score Reversion",
-     "score": 0.23,
-     "detail": "z=-0.46 vs SMA20 (151.79)"
-    },
-    {
-     "name": "Contrarian RSI",
-     "score": 0.14,
-     "detail": "RSI 46.4 (neutral)"
-    },
-    {
-     "name": "Monthly Reversal",
-     "score": 0.09,
-     "detail": "-2.1% over 21 bars (market cap unknown, no size adjustment, chase above +12%)"
-    }
-   ],
-   "trendComposite": -0.27,
-   "mrComposite": 0.153
+   "trendComposite": -0.27
   },
   {
    "symbol": "XOM",
@@ -5485,25 +3523,7 @@
      "detail": "histogram -0.133 (falling)"
     }
    ],
-   "meanReversion": [
-    {
-     "name": "Z-Score Reversion",
-     "score": 0.61,
-     "detail": "z=-1.21 vs SMA20 (152.07)"
-    },
-    {
-     "name": "Contrarian RSI",
-     "score": 0.3,
-     "detail": "RSI 42.6 (neutral)"
-    },
-    {
-     "name": "Monthly Reversal",
-     "score": 0.11,
-     "detail": "-2.7% over 21 bars (market cap unknown, no size adjustment, chase above +12%)"
-    }
-   ],
-   "trendComposite": -0.252,
-   "mrComposite": 0.34
+   "trendComposite": -0.252
   },
   {
    "symbol": "XOM",
@@ -5535,25 +3555,7 @@
      "detail": "histogram -0.974 (rising)"
     }
    ],
-   "meanReversion": [
-    {
-     "name": "Z-Score Reversion",
-     "score": 0.72,
-     "detail": "z=-1.43 vs SMA20 (146.39)"
-    },
-    {
-     "name": "Contrarian RSI",
-     "score": 0.55,
-     "detail": "RSI 36.2 (neutral)"
-    },
-    {
-     "name": "Monthly Reversal",
-     "score": 0.42,
-     "detail": "-10.0% over 21 bars (market cap unknown, no size adjustment, chase above +12%)"
-    }
-   ],
-   "trendComposite": -0.32,
-   "mrComposite": 0.563
+   "trendComposite": -0.32
   },
   {
    "symbol": "XOM",
@@ -5585,25 +3587,7 @@
      "detail": "histogram -0.270 (rising)"
     }
    ],
-   "meanReversion": [
-    {
-     "name": "Z-Score Reversion",
-     "score": 0.44,
-     "detail": "z=-0.89 vs SMA20 (142.18)"
-    },
-    {
-     "name": "Contrarian RSI",
-     "score": 0.55,
-     "detail": "RSI 36.4 (neutral)"
-    },
-    {
-     "name": "Monthly Reversal",
-     "score": 0.35,
-     "detail": "-8.3% over 21 bars (market cap unknown, no size adjustment, chase above +12%)"
-    }
-   ],
-   "trendComposite": -0.42,
-   "mrComposite": 0.447
+   "trendComposite": -0.42
   },
   {
    "symbol": "XOM",
@@ -5635,25 +3619,7 @@
      "detail": "histogram +1.154 (rising)"
     }
    ],
-   "meanReversion": [
-    {
-     "name": "Z-Score Reversion",
-     "score": -1,
-     "detail": "z=2.25 vs SMA20 (139.09)"
-    },
-    {
-     "name": "Contrarian RSI",
-     "score": -0.25,
-     "detail": "RSI 56.2 (neutral)"
-    },
-    {
-     "name": "Monthly Reversal",
-     "score": 0.04,
-     "detail": "-1.0% over 21 bars (market cap unknown, no size adjustment, chase above +12%)"
-    }
-   ],
-   "trendComposite": 0.096,
-   "mrComposite": -0.403
+   "trendComposite": 0.096
   },
   {
    "symbol": "XOM",
@@ -5685,25 +3651,7 @@
      "detail": "histogram +2.119 (rising)"
     }
    ],
-   "meanReversion": [
-    {
-     "name": "Z-Score Reversion",
-     "score": -1,
-     "detail": "z=2.24 vs SMA20 (142.73)"
-    },
-    {
-     "name": "Contrarian RSI",
-     "score": -0.89,
-     "detail": "RSI 72.1 (overbought)"
-    },
-    {
-     "name": "Monthly Reversal",
-     "score": -0.51,
-     "detail": "+12.3% over 21 bars (market cap unknown, no size adjustment, chase above +12%)"
-    }
-   ],
-   "trendComposite": 0.58,
-   "mrComposite": -0.8
+   "trendComposite": 0.58
   },
   {
    "symbol": "XOM",
@@ -5735,25 +3683,7 @@
      "detail": "histogram +0.726 (falling)"
     }
    ],
-   "meanReversion": [
-    {
-     "name": "Z-Score Reversion",
-     "score": -0.44,
-     "detail": "z=0.89 vs SMA20 (149.35)"
-    },
-    {
-     "name": "Contrarian RSI",
-     "score": -0.5,
-     "detail": "RSI 62.6 (neutral)"
-    },
-    {
-     "name": "Monthly Reversal",
-     "score": -0.55,
-     "detail": "+13.1% over 21 bars (market cap unknown, no size adjustment, chase above +12%)"
-    }
-   ],
-   "trendComposite": 0.38,
-   "mrComposite": -0.497
+   "trendComposite": 0.38
   },
   {
    "symbol": "XOM",
@@ -5785,25 +3715,7 @@
      "detail": "histogram +0.379 (rising)"
     }
    ],
-   "meanReversion": [
-    {
-     "name": "Z-Score Reversion",
-     "score": -0.71,
-     "detail": "z=1.43 vs SMA20 (154.32)"
-    },
-    {
-     "name": "Contrarian RSI",
-     "score": -0.57,
-     "detail": "RSI 64.4 (neutral)"
-    },
-    {
-     "name": "Monthly Reversal",
-     "score": -0.42,
-     "detail": "+10.1% over 21 bars (market cap unknown, no size adjustment, chase above +12%)"
-    }
-   ],
-   "trendComposite": 0.348,
-   "mrComposite": -0.567
+   "trendComposite": 0.348
   },
   {
    "symbol": "XOM",
@@ -5835,25 +3747,7 @@
      "detail": "histogram +0.576 (falling)"
     }
    ],
-   "meanReversion": [
-    {
-     "name": "Z-Score Reversion",
-     "score": -0.77,
-     "detail": "z=1.54 vs SMA20 (158.33)"
-    },
-    {
-     "name": "Contrarian RSI",
-     "score": -0.72,
-     "detail": "RSI 68.1 (neutral)"
-    },
-    {
-     "name": "Monthly Reversal",
-     "score": -0.22,
-     "detail": "+5.2% over 21 bars (market cap unknown, no size adjustment, chase above +12%)"
-    }
-   ],
-   "trendComposite": 0.38,
-   "mrComposite": -0.57
+   "trendComposite": 0.38
   },
   {
    "symbol": "XOM",
@@ -5885,25 +3779,7 @@
      "detail": "histogram -0.600 (rising)"
     }
    ],
-   "meanReversion": [
-    {
-     "name": "Z-Score Reversion",
-     "score": -0.55,
-     "detail": "z=1.09 vs SMA20 (160.11)"
-    },
-    {
-     "name": "Contrarian RSI",
-     "score": -0.45,
-     "detail": "RSI 61.4 (neutral)"
-    },
-    {
-     "name": "Monthly Reversal",
-     "score": -0.26,
-     "detail": "+6.1% over 21 bars (market cap unknown, no size adjustment, chase above +12%)"
-    }
-   ],
-   "trendComposite": 0.22,
-   "mrComposite": -0.42
+   "trendComposite": 0.22
   },
   {
    "symbol": "XOM",
@@ -5935,25 +3811,7 @@
      "detail": "histogram -0.142 (rising)"
     }
    ],
-   "meanReversion": [
-    {
-     "name": "Z-Score Reversion",
-     "score": -0.61,
-     "detail": "z=1.22 vs SMA20 (162.33)"
-    },
-    {
-     "name": "Contrarian RSI",
-     "score": -0.47,
-     "detail": "RSI 61.7 (neutral)"
-    },
-    {
-     "name": "Monthly Reversal",
-     "score": -0.16,
-     "detail": "+3.9% over 21 bars (market cap unknown, no size adjustment, chase above +12%)"
-    }
-   ],
-   "trendComposite": 0.28,
-   "mrComposite": -0.413
+   "trendComposite": 0.28
   },
   {
    "symbol": "XOM",
@@ -5985,25 +3843,7 @@
      "detail": "histogram -0.993 (falling)"
     }
    ],
-   "meanReversion": [
-    {
-     "name": "Z-Score Reversion",
-     "score": 0.5,
-     "detail": "z=-1.01 vs SMA20 (162.05)"
-    },
-    {
-     "name": "Contrarian RSI",
-     "score": 0.17,
-     "detail": "RSI 45.7 (neutral)"
-    },
-    {
-     "name": "Monthly Reversal",
-     "score": 0.16,
-     "detail": "-3.9% over 21 bars (market cap unknown, no size adjustment, chase above +12%)"
-    }
-   ],
-   "trendComposite": -0.13,
-   "mrComposite": 0.277
+   "trendComposite": -0.13
   },
   {
    "symbol": "XOM",
@@ -6035,25 +3875,7 @@
      "detail": "histogram -0.253 (rising)"
     }
    ],
-   "meanReversion": [
-    {
-     "name": "Z-Score Reversion",
-     "score": -0.22,
-     "detail": "z=0.44 vs SMA20 (162.69)"
-    },
-    {
-     "name": "Contrarian RSI",
-     "score": -0.21,
-     "detail": "RSI 55.3 (neutral)"
-    },
-    {
-     "name": "Monthly Reversal",
-     "score": 0.02,
-     "detail": "-0.4% over 21 bars (market cap unknown, no size adjustment, chase above +12%)"
-    }
-   ],
-   "trendComposite": 0.098,
-   "mrComposite": -0.137
+   "trendComposite": 0.098
   },
   {
    "symbol": "XOM",
@@ -6085,25 +3907,7 @@
      "detail": "histogram +0.782 (rising)"
     }
    ],
-   "meanReversion": [
-    {
-     "name": "Z-Score Reversion",
-     "score": -1,
-     "detail": "z=2.42 vs SMA20 (163.85)"
-    },
-    {
-     "name": "Contrarian RSI",
-     "score": -0.77,
-     "detail": "RSI 69.2 (neutral)"
-    },
-    {
-     "name": "Monthly Reversal",
-     "score": -0.15,
-     "detail": "+3.7% over 21 bars (market cap unknown, no size adjustment, chase above +12%)"
-    }
-   ],
-   "trendComposite": 0.45,
-   "mrComposite": -0.64
+   "trendComposite": 0.45
   },
   {
    "symbol": "XOM",
@@ -6135,25 +3939,7 @@
      "detail": "histogram +1.047 (falling)"
     }
    ],
-   "meanReversion": [
-    {
-     "name": "Z-Score Reversion",
-     "score": -0.7,
-     "detail": "z=1.40 vs SMA20 (168.91)"
-    },
-    {
-     "name": "Contrarian RSI",
-     "score": -0.8,
-     "detail": "RSI 70.0 (neutral)"
-    },
-    {
-     "name": "Monthly Reversal",
-     "score": -0.51,
-     "detail": "+12.2% over 21 bars (market cap unknown, no size adjustment, chase above +12%)"
-    }
-   ],
-   "trendComposite": 0.44,
-   "mrComposite": -0.67
+   "trendComposite": 0.44
   },
   {
    "symbol": "XOM",
@@ -6185,25 +3971,7 @@
      "detail": "histogram +0.636 (rising)"
     }
    ],
-   "meanReversion": [
-    {
-     "name": "Z-Score Reversion",
-     "score": -0.83,
-     "detail": "z=1.65 vs SMA20 (175.98)"
-    },
-    {
-     "name": "Contrarian RSI",
-     "score": -0.93,
-     "detail": "RSI 73.2 (overbought)"
-    },
-    {
-     "name": "Monthly Reversal",
-     "score": -0.6,
-     "detail": "+14.3% over 21 bars (market cap unknown, no size adjustment, chase above +12%)"
-    }
-   ],
-   "trendComposite": 0.708,
-   "mrComposite": -0.787
+   "trendComposite": 0.708
   }
  ],
  "crossSectional": [

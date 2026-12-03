@@ -272,8 +272,8 @@ export function scoreScale(u: Universe, sc: Scored, k: number): ScoreScale | nul
 /**
  * Whether a signal's score feeds the buy gate's composite. The gate reads the trend family
  * (`signalsIn('trend')`), which is the trend built-ins plus every active learned signal (always
- * trend). A built-in of another family (mean reversion) does not count; any other name is taken
- * as a learned (or test) column and counts.
+ * trend). Since the mean-reversion family was removed (T-128) every built-in is trend; a built-in
+ * of any other family would not count. Any other name is taken as a learned (or test) column.
  */
 export function inEntryGate(name: string): boolean {
   const built = BUILT_IN_SIGNALS.find(s => s.name === name);
@@ -306,7 +306,7 @@ export function joinScored(parts: readonly { scored: Scored; k: number }[]): Sco
  * The share of stock-days (the last year, every day) whose buy-gate composite reaches `min`,
  * under the given signal weights (cleaned like `signalWeights`: missing or invalid counts 1),
  * using `weightedComposite` over the gate's signals that gave a score. Only the signals the
- * live gate reads count (`inEntryGate`): mean-reversion built-ins are skipped. A column with an
+ * live gate reads count (`inEntryGate`): built-ins of a non-trend family would be skipped. A column with an
  * entry in `scales` (a learned signal) is centred as the live composite centres it
  * (`centreScore`). Null when no stock-day had any score.
  */

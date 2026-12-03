@@ -30,7 +30,8 @@ import type { Bar } from '../core/types';
 import type { Policy } from '../policy/types';
 import { adx, atr, ema, macd, rsi, type MACDResult } from '../strategy/indicators';
 
-export type SignalFamily = 'trend' | 'meanReversion';
+/** Only one family is left: the trend family the entry gate reads (mean reversion was removed in T-128). */
+export type SignalFamily = 'trend';
 
 /** The public result. Unchanged from before the classes, so every reader keeps working. */
 export interface SignalScore {

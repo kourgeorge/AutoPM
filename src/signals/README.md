@@ -6,7 +6,7 @@ the trader's combined score, the backtest and the learning layer all treat them 
 ```
 signal.ts          Signal base class, SignalContext (bars + shared indicators), SignalScore
 registry.ts        which signals exist, by family; promoted AI signals; weights
-builtin/           the hand-written signals (trend, meanReversion, crossSectional)
+builtin/           the hand-written signals (trend, crossSectional)
 sandboxed.ts       an AI-written signal: its code runs in learning/sandbox.ts
 testkit.ts         the rules every signal must pass
 ```
@@ -33,7 +33,8 @@ testkit.ts         the rules every signal must pass
    always means good for a long entry. Use `ctx.ema(n)`, `ctx.rsi()`, `ctx.atr()`, `ctx.adx()`,
    `ctx.macd()` or `ctx.cached(key, fn)` so indicators are worked out once per stock.
 
-2. Add it to the family's list (`TREND_SIGNALS` or `MEAN_REVERSION_SIGNALS`).
+2. Add it to the family's list (`TREND_SIGNALS`). (The mean-reversion family was removed in
+   T-128: it measured -0.94 against trend and predicted nothing.)
 
 3. `node --test tests/signals.test.cjs` runs the shared rules on it automatically: score in
    range, the same answer every time, it doesn't change its input, short history, odd data

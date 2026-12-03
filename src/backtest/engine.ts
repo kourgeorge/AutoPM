@@ -40,13 +40,12 @@ export type ExitMode = 'stop_only' | 'stop_trailing' | 'stop_takeprofit';
 
 /**
  * Which signal family scores entry candidates. `undefined`/`'trend'` is the original,
- * unchanged path (`computeSignals` from `signals.ts`). The other three are additions for
- * comparing signal families under the same walk-forward harness — see `strategy/meanReversion.ts`
- * and `signals/builtin/crossSectional.ts`. `'blend'` averages the trend and mean-reversion composites
- * (one vote per family, not a signal concatenation that would let trend's 5 signals outvote
- * mean-reversion's 3 by count).
+ * unchanged path (`computeSignals` from `signals.ts`). `'crossSectional'` is an addition for
+ * comparing signal families under the same walk-forward harness — see
+ * `signals/builtin/crossSectional.ts`. (The mean-reversion family and its `blend` were removed
+ * in T-128: they measured -0.94 against trend and predicted nothing.)
  */
-export type SignalSet = 'trend' | 'meanReversion' | 'crossSectional' | 'blend';
+export type SignalSet = 'trend' | 'crossSectional';
 
 /**
  * L1.5 — when present, the AI (not `policy.strategy.compositeMin`) decides which candidates to
@@ -418,7 +417,7 @@ export async function runBacktest(config: BacktestConfig): Promise<BacktestResul
       }
       candidates.sort((a, b) => b.composite - a.composite);
     } else {
-      // meanReversion / crossSectional / blend: build today's eligible list with the same
+      // crossSectional: build today's eligible list with the same
       // sufficiency-only veto the AI branch above uses (-Infinity — data checks only, no
       // trend-composite gate, since gating an alternate family on the trend threshold would
       // just be testing "trend AND <family>").
@@ -437,24 +436,8 @@ export async function runBacktest(config: BacktestConfig): Promise<BacktestResul
       }
 
       const compositesBySymbol = new Map<string, number>();
-      if (config.signalSet === 'meanReversion') {
-        for (const e of eligible) {
-          const composite = compositeWith('meanReversion', e.window, policy, setup);
-          if (composite != null) compositesBySymbol.set(e.symbol, composite);
-        }
-      } else if (config.signalSet === 'crossSectional') {
-        const entries: CrossSectionalEntry[] = eligible.map(e => ({ symbol: e.symbol, bars: e.window }));
-        for (const [symbol, score] of crossSectionalComposite(entries)) compositesBySymbol.set(symbol, score.score);
-      } else {
-        // blend: one vote per family — average the two composites, not a signal concatenation.
-        for (const e of eligible) {
-          const trendComposite = compositeWith('trend', e.window, policy, setup);
-          const mrComposite = compositeWith('meanReversion', e.window, policy, setup);
-          if (trendComposite != null && mrComposite != null) {
-            compositesBySymbol.set(e.symbol, (trendComposite + mrComposite) / 2);
-          }
-        }
-      }
+      const entries: CrossSectionalEntry[] = eligible.map(e => ({ symbol: e.symbol, bars: e.window }));
+      for (const [symbol, score] of crossSectionalComposite(entries)) compositesBySymbol.set(symbol, score.score);
 
       for (const e of eligible) {
         const composite = compositesBySymbol.get(e.symbol);
