@@ -325,6 +325,19 @@ test('lesson outcomes count a lesson cited only by the exit, and by a skip',asyn
   assert.equal(exitLesson.cited.feesIncomplete,1,'fills without fees are flagged');
   assert.equal(report.lessons.find(l=>l.lessonId==='lx-skip-lesson').citedBySkips,1);
 });
+test('/api/plan-outcomes grades skipped plans against taken trades, hypothetical',async()=>{
+  const barSource=require('../src/collect/barSource'), real=barSource.collectBars;
+  barSource.collectBars=async()=>({value:[],source:'test',stale:false});
+  try {
+    const {res,body}=await request('/api/plan-outcomes?days=30&horizon=20');
+    assert.equal(res.status,200);
+    assert.equal(body.hypothetical,true);
+    assert.ok(body.summary.skippedWithPlan&&body.summary.taken&&Array.isArray(body.summary.skippedByReason));
+    assert.equal((await request('/api/plan-outcomes?horizon=0')).res.status,400);
+  } finally { barSource.collectBars=real; }
+  const {appEndpoints}=require('../src/server/api');
+  assert.ok(appEndpoints().endpoints.find(e=>e.path==='/api/plan-outcomes').returns.startsWith('HYPOTHETICAL'));
+});
 test('the assistant can read every dashboard page in-process, read-only',async()=>{
   const {appEndpoints,readAppEndpoint}=require('../src/server/api');
   const list=appEndpoints();
