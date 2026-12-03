@@ -20,7 +20,8 @@
 import type { Bar } from '../core/types';
 import type { Policy } from '../policy/types';
 import { atr } from '../strategy/indicators';
-import { computeSignals, signalTally, signalSummary, type SignalScore } from '../strategy/signals';
+import { weightedComposite, type SignalScore } from '../strategy/signals';
+import { liveSignalSetup, scoreAll, signalsIn, signalWeights, type SignalSetup } from '../signals/registry';
 
 export interface OpenPositionDossier {
   symbol: string;
@@ -79,6 +80,46 @@ export interface BuildDailyDossierParams {
   policy: Policy;
   positions: OpenPositionInput[];
   candidates: CandidateInput[];
+  /**
+   * The run's signal set (weights + learned signals), so the AI mode scores with the same set
+   * as the rest of the run instead of whatever the live files hold today. Left out = a copy of
+   * the live set, read once for this day.
+   */
+  setup?: SignalSetup;
+}
+
+interface ScoredWindow { signals: SignalScore[]; signalSummary: string; composite: number | null }
+
+/**
+ * The trend family scored with an explicit set: same signals, weighted composite and summary
+ * wording as `computeSignals`/`signalTally`/`signalSummary`, but never the live files.
+ */
+export function scoreWithSetup(bars: Bar[], policy: Policy, setup: SignalSetup): ScoredWindow {
+  const signals = scoreAll(signalsIn('trend', { setup }), bars, policy);
+  const weight = signalWeights(setup);
+  const composite = weightedComposite(signals.map(s => s.score), signals.map(s => weight(s.name)));
+  let bullish = 0, bearish = 0, neutral = 0;
+  for (const s of signals) {
+    if (s.score > 0.1) bullish++;
+    else if (s.score < -0.1) bearish++;
+    else neutral++;
+  }
+  const parts: string[] = [];
+  if (bullish > 0) parts.push(`${bullish}/${signals.length} bullish`);
+  if (neutral > 0) parts.push(`${neutral} neutral`);
+  if (bearish > 0) parts.push(`${bearish} bearish`);
+  const lean = parts.join(', ');
+  const signalSummary = composite === null ? lean : `composite ${composite >= 0 ? '+' : ''}${composite.toFixed(2)}${lean ? ` - ${lean}` : ''}`;
+  return { signals, signalSummary, composite };
+}
+
+/** One line naming the signal set a run scored with, for reports. */
+export function describeSignalSetup(setup: SignalSetup): string {
+  const weights = Object.entries(setup.weights).filter(([, w]) => typeof w === 'number' && Number.isFinite(w));
+  const learned = setup.learned.map(s => s.name);
+  if (weights.length === 0 && learned.length === 0) return 'learning off (every weight 1, no learned signals)';
+  const w = weights.length ? weights.map(([n, v]) => `${n} ${v}`).join(', ') : 'all 1';
+  return `weights: ${w}; learned signals: ${learned.length ? learned.join(', ') : 'none'}`;
 }
 
 function holdingDaysBetween(entryAt: string, date: string): number {
@@ -87,10 +128,10 @@ function holdingDaysBetween(entryAt: string, date: string): number {
 
 export function buildDailyDossier(params: BuildDailyDossierParams): DailyDossier {
   const { date, equity, cash, maxPositions, dayLossState, policy, positions, candidates } = params;
+  const setup = params.setup ?? liveSignalSetup();
 
   const positionDossiers: OpenPositionDossier[] = positions.map(p => {
-    const signals = computeSignals(p.windowBars, policy);
-    const { composite } = signalTally(signals);
+    const { signals, signalSummary, composite } = scoreWithSetup(p.windowBars, policy, setup);
     const currentPrice = p.windowBars[p.windowBars.length - 1].c;
     return {
       symbol: p.symbol,
@@ -101,7 +142,7 @@ export function buildDailyDossier(params: BuildDailyDossierParams): DailyDossier
       currentStop: p.stop,
       currentTakeProfit: p.takeProfit,
       signals,
-      signalSummary: signalSummary(signals),
+      signalSummary,
       composite,
     };
   });
@@ -109,8 +150,7 @@ export function buildDailyDossier(params: BuildDailyDossierParams): DailyDossier
   const candidateDossiers: CandidateDossier[] = [];
   for (const c of candidates) {
     if (c.windowBars.length < policy.strategy.minBars) continue;
-    const signals = computeSignals(c.windowBars, policy);
-    const { composite } = signalTally(signals);
+    const { signals, signalSummary, composite } = scoreWithSetup(c.windowBars, policy, setup);
     const atrSeries = atr(c.windowBars, policy.strategy.atrPeriod);
     if (atrSeries.length === 0) continue;
     candidateDossiers.push({
@@ -118,7 +158,7 @@ export function buildDailyDossier(params: BuildDailyDossierParams): DailyDossier
       price: c.windowBars[c.windowBars.length - 1].c,
       atr: atrSeries[atrSeries.length - 1],
       signals,
-      signalSummary: signalSummary(signals),
+      signalSummary,
       composite,
     });
   }

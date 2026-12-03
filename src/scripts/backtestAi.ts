@@ -22,6 +22,14 @@ import { BACKTEST_DEFAULTS, runBacktest } from '../backtest/engine';
 import { scorecard } from '../backtest/metrics';
 import { benchmarkStats } from '../backtest/benchmarkStats';
 import { measuredLiveSlippage, renderBaselineReport } from '../backtest/report';
+import { describeSignalSetup } from '../backtest/aiDossier';
+import { LEARNING_OFF } from '../signals/registry';
+
+/**
+ * The AI mode scores with learning off, like `npm run backtest`'s main run: the live learned
+ * weights and signals were chosen on these same years, so grading with them is in-sample.
+ */
+const SIGNAL_SETUP = LEARNING_OFF;
 
 const { start: DEFAULT_START, slippagePct: SLIPPAGE_PCT, initialEquity: INITIAL_EQUITY, takeProfitRMult: TAKE_PROFIT_R_MULT } = BACKTEST_DEFAULTS;
 const OUT_DIR = newJobDirectory('backtestAi');
@@ -48,6 +56,7 @@ async function main() {
     initialEquity: INITIAL_EQUITY,
     takeProfitRMult: TAKE_PROFIT_R_MULT,
     ai: { aiConfig: config.ai, provider },
+    learning: SIGNAL_SETUP,
   });
 
   const sc = scorecard(result.trades);
@@ -59,7 +68,8 @@ async function main() {
     result.caveats,
     result.aiStats,
     measuredLiveSlippage(),
-  );
+  ) + `\n## Signal set\n\nThe AI's dossier scores used ${describeSignalSetup(SIGNAL_SETUP)}. `
+    + `The live learned set is left out on purpose: it was tuned on these same years.\n`;
 
   ensureDataDir(OUT_DIR);
   const outFile = path.join(OUT_DIR, `backtest-ai_${start}_${end}.md`);
@@ -69,7 +79,8 @@ async function main() {
   fs.writeFileSync(logFile, JSON.stringify(result.aiDecisionLog ?? [], null, 2), 'utf8');
 
   console.log(`\n${sc.trades} trades, ${sc.wins} wins / ${sc.losses} losses, expectancy ${sc.expectancyPct ?? '—'}%`);
-  console.log(`AI calls: ${result.aiStats?.calls ?? 0} (${result.aiStats?.cacheHits ?? 0} from cache)`);
+  console.log(`Signal set: ${describeSignalSetup(SIGNAL_SETUP)}`);
+  console.log(`AI calls:${result.aiStats?.calls ?? 0} (${result.aiStats?.cacheHits ?? 0} from cache)`);
   console.log(`Final equity: $${result.finalEquity.toFixed(2)} (started $${INITIAL_EQUITY.toFixed(2)})`);
   console.log(`SPY over the same window: ${bm.spyReturnPct ?? '—'}% — excess ${bm.excessPct ?? '—'}%`);
   console.log(`\nReport written to ${outFile}`);

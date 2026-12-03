@@ -332,6 +332,7 @@ export async function runBacktest(config: BacktestConfig): Promise<BacktestResul
         policy,
         positions: positionInputs,
         candidates: candidateInputs,
+        setup,
       });
 
       const result = await decideDay(dossier, policy, ai.aiConfig, ai.provider);
