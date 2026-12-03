@@ -160,6 +160,18 @@ The Review tab calls agent requests **Agent tasks**. A task trail links saved to
 
 These views reuse the existing tables. Research tasks are request records with role `researcher` and a `symbol` field. Older research tasks were trader requests with `mode: review_only`; any still queued at startup are restarted in the research worker, and the trader never runs them. No database migration is needed.
 
+### Deploying on the server
+
+A `git pull` alone does not update a running `node dist/...` engine. On the server, run `scripts/deploy.sh` instead of `git pull` (or `scripts/deploy.sh --no-pull` if you already pulled). It:
+
+1. refuses if tracked files have uncommitted changes, or if less than 2 GB of disk is free;
+2. pulls with `git pull --ff-only` and lists the new commits;
+3. runs `npm ci` only when `package.json` / `package-lock.json` changed (or `node_modules` is missing);
+4. runs `npm run build`; if the build fails it stops and leaves the running engine alone;
+5. restarts the engine and waits until `http://127.0.0.1:${ENGINE_PORT:-8788}/api/status` answers, printing the commit the engine reports.
+
+Restart order: a systemd unit named `autotrade` if one is installed (`sudo systemctl restart autotrade`), otherwise the tmux session `autotrade` (Ctrl-C, wait for the engine to exit, then `npm run start:engine+web`), otherwise a new detached tmux session. Set `AUTOTRADE_SERVICE` to use another unit/session name. To move to systemd, create `/etc/systemd/system/autotrade.service` with `WorkingDirectory=` set to the repo folder and `ExecStart=/usr/bin/node dist/launch.js web`, then `sudo systemctl enable --now autotrade`. `scripts/deploy.sh --help` shows the options.
+
 ### Engine operations
 
 - `/api/status` provides detailed health, pause state, account identity, and model usage. Missing holdings/orders are explicitly unavailable, never reported as a flat portfolio.
