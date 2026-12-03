@@ -4,21 +4,11 @@
  * shortens a reason (see memory never-truncate-trader-text): the summary is small because it
  * counts, not because it cuts.
  */
-import { readDecisionsNewestFirst } from '../journal/journal';
+import { readDecisionsNewestFirst, decisionsInWindow, decisionDay, positiveNumberInput, type DecisionWindow } from '../journal/journal';
 import { canonicalSymbol } from '../core/symbols';
-import { etDateOf } from '../core/time';
 import type { DecisionRecord } from '../journal/types';
 
-export interface DecisionReviewOptions {
-  /** Look back this many calendar days from `now`. */
-  days?: number;
-  /** Or: the last N sessions (days) that have any journal rows. */
-  sessions?: number;
-  since?: string;
-  until?: string;
-  symbol?: string;
-  now?: number;
-}
+export type DecisionReviewOptions = DecisionWindow;
 
 /** Plain themes a decline reason can fall under, first match wins per theme (a reason may hit several). */
 const THEMES: Array<[string, RegExp]> = [
@@ -45,8 +35,6 @@ function reasonOf(r: DecisionRecord): string {
   return r.rationale ?? '';
 }
 
-const dayOf = (r: DecisionRecord) => etDateOf(Date.parse(r.at)) ?? r.at.slice(0, 10);
-
 function inc(map: Record<string, number>, key: string, by = 1) { map[key] = (map[key] ?? 0) + by; }
 const sortedCounts = (map: Record<string, number>) =>
   Object.fromEntries(Object.entries(map).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])));
@@ -54,32 +42,14 @@ const sortedCounts = (map: Record<string, number>) =>
 /** Pure: builds the review from journal rows given in any order. */
 export function buildDecisionReview(all: DecisionRecord[], opts: DecisionReviewOptions = {}) {
   const key = opts.symbol ? canonicalSymbol(opts.symbol) : null;
-  const time = (name: 'since' | 'until', v?: string) => {
-    if (v == null) return null;
-    const t = Date.parse(v);
-    if (!Number.isFinite(t)) throw new Error(`${name} must be an ISO date or time`);
-    return t;
-  };
-  let since = time('since', opts.since);
-  const until = time('until', opts.until);
-  const now = opts.now ?? Date.now();
-  if (since == null && opts.days != null && opts.sessions == null) since = now - Math.max(0, opts.days) * 86_400_000;
-
-  let rows = all
-    .filter(r => (since == null || Date.parse(r.at) >= since) && (until == null || Date.parse(r.at) < until)
-      && (!key || (r.symbol != null && canonicalSymbol(r.symbol) === key)))
-    .sort((a, b) => Date.parse(a.at) - Date.parse(b.at) || a.id.localeCompare(b.id));
-  if (opts.sessions != null) {
-    const keep = new Set([...new Set(rows.map(dayOf))].sort().slice(-Math.max(1, opts.sessions)));
-    rows = rows.filter(r => keep.has(dayOf(r)));
-  }
+  const rows = decisionsInWindow(all, opts);
 
   const byKind: Record<string, number> = {};
   const bySession: Record<string, Record<string, number>> = {};
   const byReviewDecision: Record<string, number> = {};
   for (const r of rows) {
     inc(byKind, r.kind);
-    const day = dayOf(r);
+    const day = decisionDay(r);
     (bySession[day] ??= {});
     inc(bySession[day], r.kind);
     inc(bySession[day], 'total');
@@ -161,24 +131,22 @@ export function buildDecisionReview(all: DecisionRecord[], opts: DecisionReviewO
     declined: { total: declines.length, withoutThemeMatch: unthemed, themes: declineThemes, repeatedReasons },
     entryPlans,
     candidates,
+    /** The journal rows this review counted, oldest first (left out of the tool's answer). */
+    rows,
   };
 }
 
 /** The tool: reads the whole journal, no limit. */
 export function toolGetDecisionReview(input: Record<string, unknown>): string {
-  const num = (k: string) => {
-    if (input[k] == null) return undefined;
-    const n = Number(input[k]);
-    if (!Number.isFinite(n) || n < 0) throw new Error(`${k} must be a positive number`);
-    return n;
-  };
+  const num = (k: string) => positiveNumberInput(input, k);
   const review = buildDecisionReview(readDecisionsNewestFirst(), {
     days: num('days'), sessions: num('sessions'),
     since: input.since != null ? String(input.since) : undefined,
     until: input.until != null ? String(input.until) : undefined,
     symbol: input.symbol != null ? String(input.symbol) : undefined,
   });
-  return JSON.stringify(review);
+  const { rows: _rows, ...answer } = review;
+  return JSON.stringify(answer);
 }
 
 export const DECISION_REVIEW_TOOL = {

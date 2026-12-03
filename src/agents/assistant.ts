@@ -5,7 +5,7 @@ import { enqueueRequest, pendingRequests, updateRequest, getRequest, type AgentR
 import { pendingOrders } from '../core/orders';
 import { getPolicyHash, getPolicySnapshot } from '../policy/load';
 import { summarizeStrategy } from '../policy/summary';
-import { updateTradingSettings, type TradingSettingsUpdate } from '../policy/mutate';
+import { readPolicyChanges, updateTradingSettings, type TradingSettingsUpdate } from '../policy/mutate';
 import { appEndpoints, readAppEndpoint } from '../server/api';
 import { adoptHolding } from '../strategy/adopt';
 import { confirmProtection, clearUnplacedProtection } from '../strategy/protectionIntent';
@@ -44,7 +44,7 @@ const ASSISTANT_OWN_TOOLS: ToolDefinition[] = [
   PROPOSE_POLICY_CHANGES_TOOL as ToolDefinition,
   {
     name: 'get_strategy_settings',
-    description: 'Read a concise explanation of the current saved account strategy: risk profile, risk per trade, annualized volatility target, minimum reward:risk, capital and concentration limits, daily entry halt, approvals, allowed symbols and entry rules. Includes a ready-to-use plain-language summary and consistently scaled percentages. Read this afresh whenever the operator asks about settings or proposes a change; do not use an older conversation or the shipped defaults. This is read-only and does not fetch market data or activate anything.',
+    description: 'Read a concise explanation of the current saved account strategy: risk profile, risk per trade, annualized volatility target, minimum reward:risk, capital and concentration limits, daily entry halt, approvals, allowed symbols and entry rules, plus the last 10 settings changes (recentChanges, newest first: when, version, what changed, the reason given, and whether the assistant or the dashboard saved it). Includes a ready-to-use plain-language summary and consistently scaled percentages. Read this afresh whenever the operator asks about settings or proposes a change; do not use an older conversation or the shipped defaults. This is read-only and does not fetch market data or activate anything.',
     input_schema: { type: 'object', properties: {}, required: [] },
   },
   {
@@ -320,7 +320,10 @@ export class AssistantAgent {
   private async dispatchTool(name: string, input: Record<string, unknown>): Promise<string> {
     if (name === 'get_strategy_settings') {
       const snapshot = getPolicySnapshot();
-      return JSON.stringify(summarizeStrategy(snapshot.policy, snapshot.hash));
+      // The last changes, newest first, so "why is it set like this" and "did that change help" can be answered.
+      const recentChanges = readPolicyChanges(10).reverse()
+        .map(c => ({ at: c.at, version: c.version, changed: c.applied, reason: c.reason, source: c.source ?? null }));
+      return JSON.stringify({ ...summarizeStrategy(snapshot.policy, snapshot.hash), recentChanges });
     }
     if (name === 'get_state') {
       const state = getState();

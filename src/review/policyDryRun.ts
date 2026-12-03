@@ -6,9 +6,8 @@
  * It is honest about its limits: a setting it cannot replay from saved facts is listed under
  * `notTestable` rather than guessed at.
  */
-import { readDecisionsNewestFirst } from '../journal/journal';
+import { readDecisionsNewestFirst, decisionsInWindow, decisionDay, positiveNumberInput } from '../journal/journal';
 import { getPolicy } from '../policy/load';
-import { etDateOf } from '../core/time';
 import type { DecisionRecord } from '../journal/types';
 
 export interface ProposedValues {
@@ -19,7 +18,6 @@ export interface ProposedValues {
 
 const DECLINED_OR_BLOCKED = new Set(['skip', 'hold', 'veto', 'rejected']);
 const TESTABLE = new Set(['minRewardRisk', 'maxEntriesPerDay']);
-const dayOf = (r: DecisionRecord) => etDateOf(Date.parse(r.at)) ?? r.at.slice(0, 10);
 
 interface Row { at: string; symbol: string | null; kind: string; why: string }
 
@@ -38,10 +36,7 @@ function intendedRewardRisk(r: DecisionRecord): number | null {
 }
 
 export function buildPolicyDryRun(all: DecisionRecord[], proposed: ProposedValues, opts: { days?: number; now?: number } = {}) {
-  const now = opts.now ?? Date.now();
-  const since = opts.days != null ? now - opts.days * 86_400_000 : null;
-  const rows = all.filter(r => since == null || Date.parse(r.at) >= since)
-    .sort((a, b) => Date.parse(a.at) - Date.parse(b.at) || a.id.localeCompare(b.id));
+  const rows = decisionsInWindow(all, { days: opts.days, now: opts.now });
 
   const wouldPass: Row[] = [];
   const stillBlocked: Row[] = [];
@@ -51,7 +46,7 @@ export function buildPolicyDryRun(all: DecisionRecord[], proposed: ProposedValue
   const placedByDay: Record<string, number> = {};
 
   for (const r of rows) {
-    const day = dayOf(r);
+    const day = decisionDay(r);
     const base = { at: r.at, symbol: r.symbol, kind: r.kind };
     if (r.kind === 'entry' && r.executed) {
       placedByDay[day] = (placedByDay[day] ?? 0) + 1;
@@ -117,8 +112,7 @@ export function toolProposePolicyChanges(input: Record<string, unknown>): string
     proposed[k] = v;
   }
   if (!Object.keys(proposed).length) throw new Error('give at least one proposed value');
-  const d = days == null ? 14 : Number(days);
-  if (!Number.isFinite(d) || d <= 0) throw new Error('days must be a positive number');
+  const d = positiveNumberInput({ days }, 'days', false) ?? 14;
   return JSON.stringify(buildPolicyDryRun(readDecisionsNewestFirst(), proposed, { days: d }));
 }
 

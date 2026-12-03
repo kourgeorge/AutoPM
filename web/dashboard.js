@@ -457,7 +457,7 @@ const toolPhrases = {
   adopt_holding:s=>`Taking over ${s||'a holding'}`, rearm_protection:s=>`Re-arming the ${s||''} stop`.replace('  ',' '), confirm_protection:s=>`Linking the ${s||''} stop`.replace('  ',' '),
   reconcile_orders:'Re-checking orders with the broker', set_trading_paused:'Pausing or resuming trading',
   get_requests:'Checking requests between agents', get_request_trace:'Tracing an earlier request', get_state:'Reading the engine state',
-  get_policy_playbook:'Reading the trading playbook', get_strategy_settings:'Reading your settings', update_trading_settings:'Changing your settings',
+  get_policy_playbook:'Reading the trading playbook', get_strategy_settings:'Reading your settings', update_trading_settings:'Changing your settings', propose_policy_changes:'Testing a settings change on past decisions',
   get_app_endpoints:'Looking at the dashboard pages', read_app:'Reading a dashboard page', get_saved_context:'Reading saved notes', get_tool_result:'Reading an earlier result',
   show_price_history:s=>`Drawing a ${s||'price'} chart`, show_performance_comparison:'Drawing a performance chart',
 };
