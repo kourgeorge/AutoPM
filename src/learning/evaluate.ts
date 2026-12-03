@@ -24,7 +24,7 @@ import type { Policy } from '../policy/types';
 import { Signal, SignalContext } from '../signals/signal';
 import { BUILT_IN_SIGNALS, signalWeights } from '../signals/registry';
 import { weightedComposite } from '../strategy/signals';
-import { SandboxedSignal, type ScoreScale } from '../signals/sandboxed';
+import { SandboxedSignal, centreScore, type ScoreScale } from '../signals/sandboxed';
 import { r, mean, stdev, median } from '../review/metrics';
 import { WINDOW, windowAt } from './sandbox';
 
@@ -270,13 +270,51 @@ export function scoreScale(u: Universe, sc: Scored, k: number): ScoreScale | nul
 }
 
 /**
- * The share of stock-days (the last year, every day) whose trend composite reaches `min`, under
- * the given signal weights (cleaned like `signalWeights`: missing or invalid counts 1), using
- * `weightedComposite` over the signals that gave a score. Null when no stock-day had any score.
+ * Whether a signal's score feeds the buy gate's composite. The gate reads the trend family
+ * (`signalsIn('trend')`), which is the trend built-ins plus every active learned signal (always
+ * trend). A built-in of another family (mean reversion) does not count; any other name is taken
+ * as a learned (or test) column and counts.
  */
-export function passShare(sc: Scored, weights: Record<string, number>, min: number): number | null {
+export function inEntryGate(name: string): boolean {
+  const built = BUILT_IN_SIGNALS.find(s => s.name === name);
+  return !built || built.family === 'trend';
+}
+
+/**
+ * One Scored made of chosen columns of others. Every Scored built on the same universe has the
+ * same stock-days in the same order (which rows exist depends only on the bars), so columns
+ * line up. Used to put the built-ins and the learned signals side by side for the gate check.
+ */
+export function joinScored(parts: readonly { scored: Scored; k: number }[]): Scored {
+  const names = parts.map(p => p.scored.names[p.k]);
+  const base = parts[0]?.scored.points ?? [];
+  const points = base.map((p, d) => {
+    const scores: (number | null)[] = [];
+    for (let s = 0; s < p.fwd.length; s++) {
+      for (const part of parts) {
+        const q = part.scored.points[d];
+        if (!q || q.date !== p.date || q.fwd.length !== p.fwd.length) throw new Error('joinScored: the scored grids come from different universes');
+        scores.push(q.scores[s * part.scored.names.length + part.k]);
+      }
+    }
+    return { ...p, scores };
+  });
+  return { names, points };
+}
+
+/**
+ * The share of stock-days (the last year, every day) whose buy-gate composite reaches `min`,
+ * under the given signal weights (cleaned like `signalWeights`: missing or invalid counts 1),
+ * using `weightedComposite` over the gate's signals that gave a score. Only the signals the
+ * live gate reads count (`inEntryGate`): mean-reversion built-ins are skipped. A column with an
+ * entry in `scales` (a learned signal) is centred as the live composite centres it
+ * (`centreScore`). Null when no stock-day had any score.
+ */
+export function passShare(sc: Scored, weights: Record<string, number>, min: number, scales: Record<string, ScoreScale> = {}): number | null {
   const weight = signalWeights({ weights, learned: [] });
   const width = sc.names.length, w = sc.names.map(weight);
+  const cols = sc.names.map((_, k) => k).filter(k => inEntryGate(sc.names[k]));
+  const scale = sc.names.map(n => scales[n]);
   // Reused across every stock-day: this runs over a year of them.
   const scores: number[] = [], ws: number[] = [];
   let pass = 0, total = 0;
@@ -284,10 +322,10 @@ export function passShare(sc: Scored, weights: Record<string, number>, min: numb
     if (!p.daily) continue;
     for (let s = 0; s < p.fwd.length; s++) {
       scores.length = 0; ws.length = 0;
-      for (let k = 0; k < width; k++) {
+      for (const k of cols) {
         const v = p.scores[s * width + k];
         if (v === null) continue;
-        scores.push(v); ws.push(w[k]);
+        scores.push(scale[k] ? centreScore(v, scale[k]) : v); ws.push(w[k]);
       }
       const c = weightedComposite(scores, ws);
       if (c === null) continue;
