@@ -447,3 +447,44 @@ test('lessons keep only real evidence ids and show them to the trader', () => {
   assert.deepEqual(lesson.evidenceIds, ['loss']); assert.equal(lesson.category, 'mistake');
   assert.match(lessons.readLessons()[0], /^- Check events before buying\. \(evidence: loss; saved \d{4}-\d\d-\d\d; lesson lesson\)$/);
 });
+
+test('execution liquidity labels the IEX-only book and does not report an implausibly wide IEX spread as cost (T-125)', async () => {
+  const { alpacaData } = from('core/alpacaHttp');
+  const { executionLiquidity } = from('collect/decisionContext');
+  const original = alpacaData.get, asked = [];
+  const at = new Date(Date.now() - 5000).toISOString();
+  const serve = snap => { alpacaData.get = async (url, opts) => { asked.push({ url, params: opts.params }); return { data: { RTX: snap } }; }; };
+  try {
+    // (b) the 2026-12-03 RTX book: not a 1,109 bps execution spread, last trade is the basis instead.
+    serve({ latestQuote: { bp: 192.40, ap: 215.00, bs: 1, as: 1, t: at }, latestTrade: { p: 203, t: at } });
+    const wide = await executionLiquidity('RTX');
+    assert.equal(asked[0].params.feed, 'iex');
+    assert.equal(wide.quoteFeed, 'iex'); assert.equal(wide.spreadIsMarketWide, false); assert.match(wide.quoteNote, /IEX-only/);
+    assert.equal(wide.spreadBps, null); assert.equal(wide.bid, null); assert.equal(wide.ask, null);
+    assert.equal(wide.costBasis, 'last_trade'); assert.equal(wide.lastTrade.price, 203);
+    assert.ok(wide.lastTrade.ageSeconds >= 0 && wide.lastTrade.ageSeconds < 60);
+    assert.equal(wide.iexBook.usable, false); assert.ok(Math.abs(wide.iexBook.spreadBps - 1109) < 1);
+    assert.match(wide.costNote, /1109 bps wide.*not an execution cost.*last trade, \$203/);
+
+    // Wide book and no fresh last trade: cost unknown, still not reported as a spread.
+    serve({ latestQuote: { bp: 192.40, ap: 215.00, t: at }, latestTrade: { p: 203, t: '2026-01-01T00:00:00Z' } });
+    const noTrade = await executionLiquidity('RTX');
+    assert.equal(noTrade.spreadBps, null); assert.equal(noTrade.costBasis, 'unavailable'); assert.equal(noTrade.lastTrade, null);
+    assert.match(noTrade.costNote, /execution cost is unknown/);
+
+    // (a)+(c) a tight IEX quote passes through unchanged, apart from the IEX label.
+    serve({ latestQuote: { bp: 203.00, ap: 203.04, bs: 2, as: 3, t: at }, latestTrade: { p: 203.02, t: at } });
+    const tight = await executionLiquidity('RTX');
+    assert.equal(tight.bid, 203.00); assert.equal(tight.ask, 203.04); assert.equal(tight.bidSize, 2); assert.equal(tight.askSize, 3);
+    assert.ok(Math.abs(tight.spreadBps - 0.04 / 203.02 * 10000) < 1e-9);
+    assert.equal(tight.quoteFeed, 'iex'); assert.equal(tight.spreadIsMarketWide, false); assert.match(tight.quoteNote, /not the market-wide spread/);
+    assert.equal(tight.costBasis, 'iex_quote'); assert.equal(tight.iexBook, undefined);
+
+    // A stale quote still returns the error, as before.
+    serve({ latestQuote: { bp: 203.00, ap: 203.04, t: '2026-01-01T00:00:00Z' }, latestTrade: { p: 203.02, t: at } });
+    const stale = await executionLiquidity('RTX');
+    assert.equal(stale.spreadBps, null); assert.equal(stale.error, 'Fresh valid bid/ask unavailable'); assert.equal(stale.quoteFeed, 'iex');
+    serve(undefined);
+    assert.equal((await executionLiquidity('RTX')).error, 'Fresh valid bid/ask unavailable');
+  } finally { alpacaData.get = original; }
+});
