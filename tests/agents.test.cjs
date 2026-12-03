@@ -118,6 +118,19 @@ test('assistant settings reads are fresh, local and unaffected by conflicting pl
   assert.equal(JSON.parse(await assistant.executeTool('get_strategy_settings', { activate: true })).ok, false);
 });
 
+test('get_strategy_settings shows recent settings changes with their reasons', async () => {
+  const assistant = new AssistantAgent(() => assert.fail('Reading settings must not wake the trader'));
+  const { updateTradingSettings } = from('policy/mutate');
+  const result = updateTradingSettings({ minRewardRisk: 2, reason: 'x' });
+  assert.equal(result.ok, true, JSON.stringify(result));
+  const raw = await assistant.executeTool('get_strategy_settings', {});
+  assert.match(raw, /"reason":"x"/);
+  const latest = JSON.parse(raw).recentChanges[0];
+  assert.equal(latest.version, result.version);
+  assert.equal(latest.source, 'assistant');
+  assert.ok(latest.changed.some(line => /risk\.minRewardRisk: .* → 2/.test(line)));
+});
+
 test('assistant saves requested settings changes and refuses invalid ones', async () => {
   const assistant = new AssistantAgent(() => assert.fail('Settings changes must not wake the trader'));
   const before = policy.getPolicySnapshot();

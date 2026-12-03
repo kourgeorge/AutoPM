@@ -106,6 +106,21 @@ test('structured strategy saves are atomic, validate ceilings, and reject stale 
   assert.equal((await request('/api/strategy',{policy:changed,expectedHash:saved.body.hash},headers)).res.status,400);
   policy.loadPolicy();assert.equal(policy.getPolicy().risk.maxPositions,2);
 });
+test('a dashboard strategy save adds a change record that /api/policy-changes returns',async()=>{
+  const old=(await request('/api/strategy')).body;
+  const changed=structuredClone(old.policy);changed.risk.maxPositions=old.policy.risk.maxPositions+1;
+  const saved=await request('/api/strategy',{policy:changed,expectedHash:old.hash});
+  assert.equal(saved.res.status,200);
+  const {res,body}=await request('/api/policy-changes');
+  assert.equal(res.status,200);
+  const latest=body.changes[0];
+  assert.equal(latest.source,'dashboard');assert.equal(latest.reason,null);
+  assert.equal(latest.version,saved.body.policy.version);
+  assert.deepEqual(latest.applied,[`risk.maxPositions: ${old.policy.risk.maxPositions} → ${changed.risk.maxPositions}`]);
+  const count=body.changes.length;
+  assert.equal((await request('/api/strategy',{policy:changed,expectedHash:old.hash})).res.status,409);
+  assert.equal((await request('/api/policy-changes')).body.changes.length,count,'a refused save writes no record');
+});
 test('a request trail includes the agent conversation, with tool results left as receipt marks',async()=>{
   const id='trail-request';
   storage.saveRecord('requests',id,{id,role:'trader',actorId:'operator',text:'Check AAPL',status:'completed',createdAt:new Date().toISOString()});

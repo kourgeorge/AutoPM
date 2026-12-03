@@ -12,6 +12,7 @@ import { llmUsage, llmUsageForDay } from '../review/llmUsage';
 import { candidates, signalScorecard, saveLearningSettings, triggerLearning, learningRuns, rollbackLearning } from '../learning/loop';
 import { serviceStatus } from './status';
 import { getPolicySnapshot, saveStrategy } from '../policy/load';
+import { readPolicyChanges, recordDashboardSave } from '../policy/mutate';
 import { signalTally } from '../strategy/signals';
 import { getState } from '../state/state';
 import { listRecords, readRecord } from '../core/storage';
@@ -226,6 +227,7 @@ const ROUTE_DOCS: Record<string, string> = {
   '/api/settings/retention': 'How many days old scan snapshot files and tool-call receipts are kept before the daily cleanup deletes them.',
   '/api/settings/ai-connection': 'The LLM server, provider and model in use, the reasoning effort, and where the key comes from (never the key itself).',
   '/api/strategy': 'The full saved strategy settings and playbook, with its hash.',
+  '/api/policy-changes': 'Settings change history, newest first: when, version, what changed, the reason given and who saved it (assistant or dashboard). ?limit=N (default 50).',
   '/api/settings/prompts': 'The exact system prompt each agent gets right now.',
   '/api/broker-orders': 'Orders resting at the broker from the last tick.',
   '/api/learning/code': 'The code of one model-written signal. ?id=sig-…',
@@ -670,8 +672,17 @@ function buildRoutes({ ui, trader, messageService }: ApiServerDeps, equityHistor
   add('GET', '/api/strategy', () => getPolicySnapshot());
   add('POST', '/api/strategy', async ({ body }) => {
     const input = await body();
-    try { return saveStrategy(input.policy, String(input.expectedHash ?? ''), input.playbook as string | undefined); }
+    const before = getPolicySnapshot();
+    let saved: ReturnType<typeof saveStrategy>;
+    try { saved = saveStrategy(input.policy, String(input.expectedHash ?? ''), input.playbook as string | undefined); }
     catch (err: any) { throw new HttpError(/changed/.test(err.message) ? 409 : 400, err.message); }
+    recordDashboardSave(before, saved);
+    return saved;
+  });
+  // Settings change history, newest first: when, which version, what changed, why and who saved it.
+  add('GET', '/api/policy-changes', ({ url }) => {
+    const limit = Math.max(1, Math.min(200, parseNonNegativeInt(url.searchParams.get('limit'), 50, 'limit') || 50));
+    return { changes: readPolicyChanges(limit).reverse() };
   });
   // Read-only, for debugging: the exact system prompt each agent is given right now.
   // Required lazily — the agent modules import the tool registry, which imports this server's neighbours.

@@ -55,11 +55,40 @@ export interface PolicyChangeRecord {
   version: number;
   applied: string[];
   reason: string | null;
+  /** Who saved it: the account chat ('assistant') or the Strategy form ('dashboard'). Older records have none. */
+  source?: 'assistant' | 'dashboard';
 }
 
 /** The change history, oldest first. */
 export function readPolicyChanges(limit?: number): PolicyChangeRecord[] {
   return readRecords<PolicyChangeRecord>('policy-changes', limit);
+}
+
+function savePolicyChange(record: PolicyChangeRecord): void {
+  try { appendRecord('policy-changes', `policy-change:v${record.version}:${record.at}`, record.at, record); }
+  catch { /* the settings are saved; a failed history line must not report the save as failed */ }
+}
+
+/** Every setting that differs between two saved settings objects, as `path: old → new` lines. */
+export function describeSettingsChanges(before: unknown, after: unknown, path = ''): string[] {
+  const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+  if (isObj(before) && isObj(after)) {
+    const keys = [...new Set([...Object.keys(before), ...Object.keys(after)])];
+    return keys.filter(k => !(path === '' && (k === 'version' || k === 'immutable')))
+      .flatMap(k => describeSettingsChanges(before[k], after[k], path ? `${path}.${k}` : k));
+  }
+  if (JSON.stringify(before) === JSON.stringify(after)) return [];
+  const show = (v: unknown) => v === undefined ? 'not configured' : Array.isArray(v) ? `[${v.join(', ')}]` : typeof v === 'object' && v ? JSON.stringify(v) : String(v);
+  return [`${path}: ${show(before)} → ${show(after)}`];
+}
+
+/** Record a save made from the dashboard's Strategy form (no reason is asked there). */
+export function recordDashboardSave(before: { policy: unknown; playbook: string }, after: { policy: { version: number }; playbook: string }): void {
+  const applied = describeSettingsChanges(before.policy, after.policy);
+  if (before.playbook !== after.playbook) applied.push('playbook edited');
+  if (applied.length === 0) return;
+  const at = new Date().toISOString();
+  savePolicyChange({ at, version: after.policy.version, applied, reason: null, source: 'dashboard' });
 }
 
 export type UpdateTradingSettingsResult =
@@ -169,7 +198,6 @@ export function updateTradingSettings(changes: TradingSettingsUpdate): UpdateTra
   catch (err: any) { return { ok: false, errors: [err.message] }; }
   const reason = typeof changes.reason === 'string' && changes.reason.trim() ? changes.reason.trim() : null;
   const at = new Date().toISOString();
-  try { appendRecord('policy-changes', `policy-change:v${version}:${at}`, at, { at, version, applied, reason } satisfies PolicyChangeRecord); }
-  catch { /* the settings are saved; a failed history line must not report the save as failed */ }
+  savePolicyChange({ at, version, applied, reason, source: 'assistant' });
   return { ok: true, applied, version };
 }
