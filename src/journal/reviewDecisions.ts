@@ -146,7 +146,7 @@ export interface History {
 }
 const HISTORY_TOOLS = ['get_watchlist_scan', 'request_research', 'record_candidate_review', 'record_position_review', 'get_news', 'get_calendar'];
 const callAt = (c: { at: string; value: ToolCallRow }) => c.value.startedAt ?? c.at;
-const composite = (r: ScanRow) => r.composite ?? r.tally?.composite ?? null;
+export const composite = (r: ScanRow) => r.composite ?? r.tally?.composite ?? null;
 const clock = (iso: string, now: Date) => {
   const at = new Date(iso), t = etNow(at).timeStr;
   return etDate(at) === etDate(now) ? `${t} ET` : `${etDate(at)} ${t} ET`;
@@ -163,12 +163,31 @@ export function decisionHistory(requestId: string, now: Date = new Date()): Hist
 const symbolOf = (c: { value: ToolCallRow }) => c.value.input?.symbol ?? parse<{ symbol?: string; review?: { symbol?: string } }>(c.value.result)?.symbol
   ?? parse<{ review?: { symbol?: string } }>(c.value.result)?.review?.symbol ?? '';
 
+/** The price a journalled decision was made at: the price it meant to trade at, else the price it saved. */
+export const decisionPrice = (r: DecisionRecord): number | null => r.intendedPrice ?? r.price ?? null;
+
+/** A journal record as an earlier decision, for the standing check (trader and assistant alike). */
+function earlierFrom(r: DecisionRecord): EarlierDecision {
+  return { at: r.at, decision: r.reviewDecision ?? r.kind, id: r.id, price: decisionPrice(r), requestId: r.requestId };
+}
+
+/** The latest scan row for `symbol` at or before `at` among these get_watchlist_scan calls. */
+function scanRowAt(calls: Array<{ at: string; value: ToolCallRow }>, symbol: string, at: string): ScanRow | null {
+  let best: { at: string; row: ScanRow } | null = null;
+  for (const c of calls) {
+    if (callAt(c) > at) continue;
+    const row = parse<{ rows?: ScanRow[] }>(c.value.result)?.rows?.find(r => r.symbol && sameSymbol(r.symbol, symbol));
+    if (row && (!best || callAt(c) >= best.at)) best = { at: callAt(c), row };
+  }
+  return best?.row ?? null;
+}
+
 /** The trader's latest decision on `symbol` from an earlier request (newest first), or null. */
 function earlierDecision(h: History, symbol: string): EarlierDecision | null {
   const found: EarlierDecision[] = [];
   for (const r of h.journal)
     if (sameSymbol(r.symbol!, symbol) && STANDING_KINDS.includes(r.kind) && !r.rationale.startsWith(PLACEHOLDER))
-      found.push({ at: r.at, decision: r.reviewDecision ?? r.kind, id: r.id, price: r.intendedPrice ?? null, requestId: r.requestId });
+      found.push(earlierFrom(r));
   for (const c of h.calls) {
     if (c.value.role !== 'trader' || c.value.requestId === h.requestId || !sameSymbol(symbolOf(c), symbol)) continue;
     if (c.value.name === 'request_research' && parse<{ ok?: boolean }>(c.value.result)?.ok)
@@ -185,13 +204,7 @@ function earlierDecision(h: History, symbol: string): EarlierDecision | null {
 
 /** The scan row the trader saw for `symbol` at or before `at`, outside this request. */
 function scanAt(h: History, symbol: string, at: string): ScanRow | null {
-  let best: { at: string; row: ScanRow } | null = null;
-  for (const c of h.calls) {
-    if (c.value.name !== 'get_watchlist_scan' || c.value.role !== 'trader' || c.value.requestId === h.requestId || callAt(c) > at) continue;
-    const row = parse<{ rows?: ScanRow[] }>(c.value.result)?.rows?.find(r => r.symbol && sameSymbol(r.symbol, symbol));
-    if (row && (!best || callAt(c) >= best.at)) best = { at: callAt(c), row };
-  }
-  return best?.row ?? null;
+  return scanRowAt(h.calls.filter(c => c.value.name === 'get_watchlist_scan' && c.value.role === 'trader' && c.value.requestId !== h.requestId), symbol, at);
 }
 
 /** News articles about `symbol` published after `at`, in any get_news result read since. */
@@ -236,20 +249,13 @@ export function standingHistory(now: Date = new Date()): History {
 
 /** Whether this journalled decision still stands against `current`, by the same rules as `standingDecision`. */
 export function recordStanding(h: History, r: DecisionRecord, current: Basis): StandingCheck {
-  return changesSince(h, current, { at: r.at, decision: r.reviewDecision ?? r.kind, id: r.id, price: r.intendedPrice ?? r.price ?? null, requestId: r.requestId });
+  return changesSince(h, current, earlierFrom(r));
 }
 
 /** The scan row the trader read for `symbol` in request `requestId`, at or before `at` (latest such read). */
 export function scanRowInRequest(requestId: string, symbol: string, at: string): ScanRow | null {
-  let best: { at: string; row: ScanRow } | null = null;
-  for (const c of tradersCalls(requestId, ['get_watchlist_scan'])) {
-    if (callAt(c) > at) continue;
-    const row = parse<{ rows?: ScanRow[] }>(c.value.result)?.rows?.find(x => x.symbol && sameSymbol(x.symbol, symbol));
-    if (row && (!best || callAt(c) >= best.at)) best = { at: callAt(c), row };
-  }
-  return best?.row ?? null;
+  return scanRowAt(tradersCalls(requestId, ['get_watchlist_scan']), symbol, at);
 }
-export const scanComposite = (r: ScanRow) => composite(r);
 
 /** What changed for `current` since `earlier` (price, scores, news, research, earnings, time). */
 function changesSince(h: History, current: Basis, earlier: EarlierDecision): StandingCheck {

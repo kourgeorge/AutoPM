@@ -24,6 +24,7 @@
 
 import { alpacaTrading } from '../core/alpacaHttp';
 import { etNow } from '../core/time';
+import { logger } from '../core/logger';
 
 export interface TradingSession {
   /** ET calendar date, "YYYY-MM-DD". */
@@ -43,6 +44,34 @@ function hhmm(v: unknown): string | undefined {
 }
 
 /**
+ * The extended-session bounds for one calendar row, checked against the regular session.
+ *
+ * Today Alpaca sends session_open "0400" and session_close "2000" ("1700" on a half day).
+ * With Nasdaq's 23/5 trading (from 2026-12-06) those fields may change meaning — e.g.
+ * session_open "2000"/"2100" for a trade day that starts the evening before, or a close past
+ * 20:00. Read literally, pre-market and after-hours would then always look "closed" and every
+ * extended-hours order would be refused. So a value is used only when it sits where an
+ * extended session can be: open 04:00–09:30, close 16:00–20:00 (a half day's 17:00 included).
+ * Otherwise 04:00 / 20:00 is used — 17:00 when the regular close is early — and the night
+ * (20:00–04:00) stays closed.
+ */
+function extendedBounds(row: any, close: string): { extendedOpen: string; extendedClose: string; odd: boolean } {
+  const open = hhmm(row.session_open);
+  const end = hhmm(row.session_close);
+  const openOk = open !== undefined && open >= '04:00' && open <= '09:30';
+  const closeOk = end !== undefined && end >= '16:00' && end <= '20:00';
+  const fallbackClose = close < '16:00' ? '17:00' : '20:00';
+  return {
+    extendedOpen: openOk ? open! : '04:00',
+    extendedClose: closeOk ? end! : fallbackClose,
+    odd: !openOk || !closeOk,
+  };
+}
+
+/** ET date of the last "calendar hours look different" warning, so it is logged once a day. */
+let warnedOn: string | null = null;
+
+/**
  * How far back to ask. Comfortably longer than the longest run of consecutive non-session
  * days the US market produces (a holiday adjoining a weekend), and short enough that the
  * answer stays one small response.
@@ -59,17 +88,26 @@ function fetchSessions(todayEt: string): Promise<TradingSession[]> {
   return alpacaTrading
     .get<any[]>('/v2/calendar', { params: { start, end: todayEt } })
     .then((res) => {
+      const odd: string[] = [];
       const sessions = (res.data ?? [])
         .filter((d) => typeof d?.date === 'string' && typeof d?.close === 'string')
-        .map((d) => ({ date: d.date as string, close: d.close as string,
-          open: typeof d.open === 'string' ? d.open as string : undefined,
-          extendedOpen: hhmm(d.session_open), extendedClose: hhmm(d.session_close) }))
+        .map((d) => {
+          const bounds = extendedBounds(d, d.close as string);
+          if (bounds.odd) odd.push(`${d.date} ${String(d.session_open)}–${String(d.session_close)}`);
+          return { date: d.date as string, close: d.close as string,
+            open: typeof d.open === 'string' ? d.open as string : undefined,
+            extendedOpen: bounds.extendedOpen, extendedClose: bounds.extendedClose };
+        })
         // Alpaca answers in ascending date order; sorting anyway is what lets the scan
         // below take the last element as the newest session rather than assume it.
         .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
 
       if (sessions.length === 0) {
         throw new Error(`/v2/calendar returned no usable sessions for ${start}..${todayEt}`);
+      }
+      if (odd.length > 0 && warnedOn !== todayEt) {
+        warnedOn = todayEt;
+        logger.warn(`[Calendar] Alpaca calendar session hours look different from 04:00–20:00 (got ${odd.slice(-3).join(', ')}); using 04:00–20:00`);
       }
       return sessions;
     });
@@ -151,4 +189,5 @@ export async function todaySessionTimes(now: Date = new Date()): Promise<{ close
 /** Test/probe seam. Drops the cache so a probe can exercise the fetch more than once. */
 export function resetCalendarCache(): void {
   cached = null;
+  warnedOn = null;
 }

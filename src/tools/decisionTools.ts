@@ -9,6 +9,7 @@ import { economicCalendar } from '../collect/economicCalendar';
 import { companyFilings, researchUpdates, readSource, recordResearchReview } from '../collect/research';
 import { readEvidence, evidenceResult } from '../journal/evidence';
 import { THESIS_METRICS, savePositionReview, evaluatePremises, validateThesis, type EntryThesis } from '../journal/thesis';
+import { planOutcomes } from '../review/planOutcome';
 import { decisionFollowup, saveCandidateReview, type CandidateReview, type CandidateReviewDetails } from '../review/decisionFollowup';
 import { assessEntryRisk, entryLimitPrice, volatilityModel } from '../strategy/riskBudget';
 import { collectRiskInputs } from '../strategy/riskData';
@@ -55,8 +56,9 @@ export const DECISION_TOOL_DEFINITIONS: ToolDefinition[] = [
     sourceId: { type: 'string' }, assessment: { type: 'string', enum: ['supports', 'contradicts', 'irrelevant', 'uncertain'] }, affectedPremise: { type: 'string', maxLength: 300 }, reason: { type: 'string', minLength: 20, maxLength: 2000 },
   }, ['sourceId', 'assessment', 'affectedPremise', 'reason']),
   definition('get_evidence', 'Read an immutable observation snapshot by evidenceId. Supports exact JSON character pages for large evidence; follow nextOffset to retrieve all data.', { evidenceId: { type: 'string' }, offset: { type: 'integer', minimum: 0 }, limit: { type: 'integer', minimum: 1, maximum: 4000 } }, ['evidenceId']),
-  definition('get_decision_followup', 'Measure passive price paths after material hold/exit/reduction and wait/skip decisions, at 1/5/20 subsequent sessions. Includes descriptive context groups, data coverage and explicit cost assumptions. These are hypothetical paths, not actual fill outcomes or causal proof.', {
+  definition('get_decision_followup', 'Measure passive price paths after material hold/exit/reduction and wait/skip decisions, at 1/5/20 subsequent sessions. Includes descriptive context groups, data coverage and explicit cost assumptions. These are hypothetical paths, not actual fill outcomes or causal proof. With planOutcome: true it instead grades the plans: each skip/wait that had an entry plan, replayed on daily bars (target first = +R, stop first = -1R, both in one bar = stop, neither = marked at horizon sessions), next to the trades actually taken on the same replay and their real result, summarised as count, win rate and average R, skipped vs taken and by skip reason. Hypothetical, not fills.', {
     symbol: symbolSchema, days: { type: 'integer', minimum: 1, maximum: 365 }, limit: { type: 'integer', minimum: 1, maximum: 50 }, roundTripCostBps: { type: 'number', minimum: 0, maximum: 1000 },
+    planOutcome: { type: 'boolean', description: 'Grade skipped plans against taken trades instead of passive paths.' }, horizon: { type: 'integer', minimum: 1, maximum: 60, description: 'planOutcome only: sessions before a plan is marked to market (default 20).' },
   }),
 ];
 export const DECISION_TOOL_NAMES = new Set(DECISION_TOOL_DEFINITIONS.map(t => t.name));
@@ -162,7 +164,9 @@ export async function executeDecisionTool(name: string, input: Record<string, un
       return JSON.stringify({ evidenceId: e.id, tool: e.tool, symbol: e.symbol, asOf: e.asOf, recordedAt: e.recordedAt, source: e.source,
         ...textPage(JSON.stringify(e.data), Number(input.offset ?? 0), Number(input.limit ?? 3000)) });
     }
-    case 'get_decision_followup': result = await decisionFollowup(symbol || undefined, Number(input.days ?? 90), Number(input.limit ?? 20), input.roundTripCostBps as number | undefined); break;
+    case 'get_decision_followup': result = input.planOutcome === true
+      ? await planOutcomes({ symbol: symbol || undefined, days: Number(input.days ?? 90), limit: Number(input.limit ?? 20), horizon: input.horizon != null ? Number(input.horizon) : undefined, roundTripCostBps: input.roundTripCostBps as number | undefined })
+      : await decisionFollowup(symbol || undefined, Number(input.days ?? 90), Number(input.limit ?? 20), input.roundTripCostBps as number | undefined); break;
     default: throw new Error('Unknown decision tool');
   }
   return name.startsWith('get_') || name === 'compare_position_actions' || name === 'read_source' ? evidenceResult(name, JSON.stringify(result), symbol || undefined) : JSON.stringify(result);

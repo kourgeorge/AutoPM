@@ -110,3 +110,20 @@ test('the summary review and the plain journal page are unchanged without the ne
   assert.equal(page.decisions[1].rationale, latestReason);
   assert.equal(page.order, undefined);
 });
+
+// Runs last: it adds a newer skip that the tests above do not expect.
+test('T-140: trader and assistant agree on a decision saved with only `price` (no intendedPrice, no scan row)', async () => {
+  const rd = from('journal/reviewDecisions');
+  const id = put(5 * 60_000, { kind: 'skip', symbol: 'KO', requestId: 'req-ko', rationale: 'skip: KO is flat, nothing to buy.', reviewDecision: 'skip', price: 60 });
+  recordTick({ watchlist: { NVDA: { symbol: 'NVDA', price: 100.4, stale: false, atr: 4 }, AMD: { symbol: 'AMD', price: 70, stale: false, atr: 2 },
+    KO: { symbol: 'KO', price: 60.2, stale: false, atr: 1 } }, positions: {}, session: 'open', tickAt: new Date().toISOString() });
+  // Trader path: what markDecided asks for each scan row.
+  const trader = rd.standingDecision(rd.decisionHistory('req-later'), { symbol: 'KO', price: 60.2, atr: 1, composite: null, riskAdjustedScore: null });
+  assert.equal(trader.earlier.id, id);
+  assert.equal(trader.earlier.price, 60, 'the saved price is the price to compare with');
+  // Assistant path.
+  const ko = JSON.parse(await asAssistant('get_journal', { symbols: ['KO'], latestPerSymbol: true })).symbols[0];
+  assert.equal(ko.decision.id, id);
+  assert.equal(ko.stillStands, trader.changed.length === 0, `trader: ${trader.summary}; assistant: ${ko.changedSince}`);
+  assert.equal(ko.stillStands, true);
+});

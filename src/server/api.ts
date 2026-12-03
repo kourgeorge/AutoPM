@@ -43,6 +43,7 @@ import { heartbeatCadenceMs } from '../features/detectors/heartbeat';
 import { getPolicy } from '../policy/load';
 import { scorecard } from '../review/metrics';
 import { lessonOutcomes } from '../review/lessonOutcomes';
+import { planOutcomes } from '../review/planOutcome';
 import { benchmarkChart } from '../review/benchmark';
 import { activityHistory, savedPositionContext, savedRequestDetails } from '../review/activity';
 import { textPage } from '../agents/savedResults';
@@ -243,6 +244,7 @@ const ROUTE_DOCS: Record<string, string> = {
   '/api/llm-usage/day': 'AI model usage for one day, call by call. ?day=YYYY-MM-DD.',
   '/api/scorecard': 'Closed round-trip statistics. ?days=N.',
   '/api/lesson-outcomes': 'Did each lesson help: closed round trips entered with the lesson shown, without it, and citing it, with caveats about small samples. ?days=N.',
+  '/api/plan-outcomes': 'HYPOTHETICAL grade of the trader\'s skips: each skipped/waited candidate with an entry plan replayed on daily bars (target first, stop first, or marked after N sessions) in R, against the trades actually taken; summary of count, win rate and average R, skipped vs taken and by skip reason, with a not-evidence note below about 20. ?days=N&symbol=&horizon=N&roundTripCostBps=N&limit=N.',
   '/api/benchmark-chart': 'Account equity against benchmarks, as % change per session, with return, Sharpe, volatility and drawdown for each. ?days=N&symbols=SPY,QQQ (up to 5).',
   '/api/feed': 'The activity feed. ?tail=N for the newest N, or ?after=SEQ&limit=N.',
   '/api/commands': 'Slash commands the operator can run.',
@@ -595,6 +597,18 @@ function buildRoutes({ ui, trader, messageService }: ApiServerDeps, equityHistor
     const days = Number(raw);
     if (!Number.isInteger(days) || days <= 0) throw new HttpError(400, 'days must be a whole number above 0');
     return lessonOutcomes({ days });
+  });
+
+  add('GET', '/api/plan-outcomes', ({ url }) => {
+    const num = (k: string, min: number, max: number) => {
+      const raw = url.searchParams.get(k);
+      if (raw == null) return undefined;
+      const n = Number(raw);
+      if (!Number.isFinite(n) || n < min || n > max) throw new HttpError(400, `${k} must be a number from ${min} to ${max}`);
+      return n;
+    };
+    return planOutcomes({ days: num('days', 1, 3650), horizon: num('horizon', 1, 60), roundTripCostBps: num('roundTripCostBps', 0, 1000),
+      limit: num('limit', 1, 500), symbol: url.searchParams.get('symbol') || undefined });
   });
 
   // Each call hits the broker's portfolio history and one bar fetch per symbol, so a
