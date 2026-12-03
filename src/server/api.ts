@@ -232,7 +232,7 @@ const ROUTE_DOCS: Record<string, string> = {
   '/api/broker-orders': 'Orders resting at the broker from the last tick.',
   '/api/learning/code': 'The code of one model-written signal. ?id=sig-…',
   '/api/learning/runs': 'History of learning runs and operator rollbacks, newest first: weights before and after, each signal\'s recent IC and t, and why each weight moved. ?limit=N (default 50).',
-  '/api/learning': 'Learning layer: how well each signal (built-in and model-written) predicted next-week returns, current weights, idea statuses and recent changes.',
+  '/api/learning': 'Learning layer: how well each signal (built-in and model-written) predicted next-week returns, current weights, idea statuses and recent changes; realTrades.byLearningRun = real closed trades grouped by the learning run live at entry (trades, win rate, average return after costs, run date; untagged = "before tagging").',
 };
 
 /** The readable routes, with what each returns. The live stream is left out: it never ends. */
