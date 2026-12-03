@@ -26,7 +26,7 @@ const THEMES: Array<[string, RegExp]> = [
 const BLOCK_KINDS = new Set(['veto', 'rejected']);
 const DECLINE_KINDS = new Set(['skip', 'hold']);
 
-function themesOf(text: string): string[] {
+export function themesOf(text: string): string[] {
   return THEMES.filter(([, re]) => re.test(text)).map(([name]) => name);
 }
 

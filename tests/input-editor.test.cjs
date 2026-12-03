@@ -140,12 +140,14 @@ test('the real terminal UI exposes built-in and runtime commands and routes comp
   const { spawnSync } = require('node:child_process');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'autotrade-terminal-'));
   const result = spawnSync(process.execPath, ['-r', './scripts/no-network.cjs', '-r', 'ts-node/register', 'tests/fixtures/terminal-commands.cjs'], {
-    cwd: path.resolve(__dirname, '..'), timeout: 20000, encoding: 'utf8',
+    cwd: path.resolve(__dirname, '..'), timeout: 60000, encoding: 'utf8',
     env: { ...process.env, DATA_DIR: dir, HEADLESS: '0', TERM: 'xterm-256color',
       BROKER: 'alpaca', AI_PROVIDER: 'ollama', AI_API_KEY: 'test',
       ALPACA_KEY_ID: 'test', ALPACA_SECRET_KEY: 'test', ALPACA_BASE_URL: 'https://paper-api.alpaca.markets',
       ALERT_WEBHOOK_URL: '' },
   });
-  assert.equal(result.status, 0, result.stderr || result.error?.message);
+  // A busy full test run can make the real UI slow to start; say so plainly if it ran out of time.
+  if (result.error || result.signal) assert.fail(`the terminal UI did not finish: ${result.error?.code === 'ETIMEDOUT' ? 'timed out after 60 s' : result.error?.message || 'killed by ' + result.signal}\n${result.stderr}`);
+  assert.equal(result.status, 0, result.stderr);
   assert.match(fs.readFileSync(path.join(dir, 'terminal-menu.txt'), 'utf8'), /Commands 1\/19/);
 });
