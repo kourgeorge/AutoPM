@@ -23,7 +23,12 @@ import { getAnalystRaw, type Timeframe } from '../collect/yahoo';
 import type { VenueSession } from '../collect/marketCalendar';
 import { badgeSession, type MarketSession } from '../core/time';
 import { getFundamentals } from '../collect/fundamentals';
-import { mapAnalystView, resolveCompositeMin, resolveRsiEntryMin, tickerMetrics, type AnalystView } from '../collect/tickerMetrics';
+import { decisionPath, mapAnalystView, resolveCompositeMin, resolveRsiEntryMin, scoreBreakdown, tickerMetrics, type AnalystView, type LatestDecision, type TickerMetrics } from '../collect/tickerMetrics';
+import { IEX_QUOTE_NOTE } from '../collect/decisionContext';
+import { latestDecisionPerSymbol, latestRiskReadings } from '../journal/decisionLookup';
+import { signalsIn, signalWeights } from '../signals/registry';
+import type { Policy } from '../policy/types';
+import type { Regime } from '../macro/regime';
 import { getCachedRegime } from '../macro/regime';
 import { confirmProtection, clearUnplacedProtection } from '../strategy/protectionIntent';
 import { adoptHolding, AdoptRefused } from '../strategy/adopt';
@@ -196,6 +201,26 @@ export function startApiServer(deps: ApiServerDeps): ApiServer {
 /** The running server's routes, so the account assistant can read anything the dashboard can. */
 let liveRoutes: Route[] | null = null;
 
+/**
+ * The stock page's "How this decision is made" (T-142): the ticker's signals, today's minimum,
+ * the chase filter, the trader's latest risk reading and decision, put in order. Display only.
+ */
+function tickerDecisionPath(m: TickerMetrics, policy: Policy, regime: Regime | null) {
+  const tick = getLastTick(), key = canonicalSymbol(m.symbol);
+  const row = tick ? Object.values(tick.watchlist).find(r => canonicalSymbol(r.symbol) === key) ?? null : null;
+  const breakdown = scoreBreakdown(m.trend.signals, { compositeMin: m.trend.compositeMin, rsiEntryMin: m.momentum.rsiEntryMin, regime });
+  const { riskFit, plan } = latestRiskReadings(m.symbol);
+  const [latest] = latestDecisionPerSymbol([m.symbol]) as unknown as LatestDecision[];
+  return decisionPath({
+    symbol: m.symbol, breakdown, rsi: m.momentum.rsi, reversal: m.reversal,
+    notScored: m.indicatorSource == null ? `not enough daily price history (needs ${policy.strategy.minBars} sessions)` : null,
+    riskFit, plan, minRewardRisk: policy.risk.minRewardRisk ?? null,
+    quote: { price: m.price, source: m.priceSource, stale: m.priceStale, staleReason: row?.staleReason ?? null,
+      note: config.broker === 'alpaca' ? `Bid/ask the trader reads: ${IEX_QUOTE_NOTE}` : null },
+    latestDecision: latest ?? null,
+  });
+}
+
 /** One line per readable route, for the assistant's endpoint list. Unlisted GET routes are still readable. */
 const ROUTE_DOCS: Record<string, string> = {
   '/api/status': 'Service health, AI calls used today and the daily limit, trader/assistant/researcher state, market session, account, portfolio totals.',
@@ -208,9 +233,9 @@ const ROUTE_DOCS: Record<string, string> = {
   '/api/source-text/:id': 'Saved original text of a research source, paged.',
   '/api/agent-requests/:id': 'One agent request with its saved details.',
   '/api/price-history': 'Price bars. ?symbol=AAPL&timeframe=5Min|15Min|1Hour|1Day.',
-  '/api/ticker-metrics': 'Where one ticker stands: 52-week range, returns, moving averages, the trader\'s indicators, fundamentals, analyst ratings and targets. ?symbol=AAPL.',
+  '/api/ticker-metrics': 'Where one ticker stands: 52-week range, returns, moving averages, the trader\'s indicators, fundamentals, analyst ratings and targets, and decisionPath: how its signals lead to the trader\'s buy or skip (each signal\'s score, weight and share of the Score, today\'s minimum and market regime, each check passed or failed, the trader\'s latest decision with its whole reason). ?symbol=AAPL.',
   '/api/equity-history': 'Account equity points recorded since the engine started.',
-  '/api/watchlist': 'Watchlist rows from the last tick.',
+  '/api/watchlist': 'Watchlist rows from the last tick, each with its Score broken down by signal (score × weight) and whether it meets today\'s minimum; plus today\'s minimum with its market regime, and the current signal weights.',
   '/api/orders': "The agent's orders. ?status=open|all.",
   '/api/activity-history': 'Searchable history. ?type=all|decision|fill|event&q=TEXT&offset=&limit= (max 100).',
   '/api/events': 'Pending events and recent activity.',
@@ -277,7 +302,7 @@ function buildRoutes({ ui, trader, messageService }: ApiServerDeps, equityHistor
   const routes: Route[] = [];
   const instanceId = crypto.randomUUID();
   const priceHistoryCache = new Map<string, { until: number; result: Promise<unknown> }>();
-  const tickerMetricsCache = new Map<string, { until: number; result: Promise<unknown> }>();
+  const tickerMetricsCache = new Map<string, { until: number; result: Promise<TickerMetrics> }>();
   const add = (method: string, path: string, handler: Handler): void => {
     const keys: string[] = [];
     const pattern = new RegExp(
@@ -435,7 +460,9 @@ function buildRoutes({ ui, trader, messageService }: ApiServerDeps, equityHistor
     const compositeMin = resolveCompositeMin(policy, cachedRegime), rsiEntryMin = resolveRsiEntryMin(policy, cachedRegime);
     const cacheKey = `${symbol}|${compositeMin}|${rsiEntryMin}`;
     const cached = tickerMetricsCache.get(cacheKey);
-    if (cached && cached.until > Date.now()) return cached.result;
+    // The decision steps are rebuilt on every request: the trader's newest decision must not wait out the cache.
+    const withPath = (m: Promise<TickerMetrics>) => m.then(metrics => ({ ...metrics, decisionPath: tickerDecisionPath(metrics, policy, cachedRegime ?? null) }));
+    if (cached && cached.until > Date.now()) return withPath(cached.result);
     const result = (async () => {
       const errors: string[] = [];
       const [bars, fundamentals, analysts] = await Promise.all([
@@ -452,21 +479,29 @@ function buildRoutes({ ui, trader, messageService }: ApiServerDeps, equityHistor
     })();
     if (tickerMetricsCache.size >= 64) tickerMetricsCache.delete(tickerMetricsCache.keys().next().value!);
     tickerMetricsCache.set(cacheKey, { until: Date.now() + 60_000, result });
-    return result;
+    return withPath(result);
   });
 
   add('GET', '/api/equity-history', () => ({ points: equityHistory }));
 
   add('GET', '/api/watchlist', () => {
     const tick = getLastTick();
+    const policy = getPolicy(), regime = getCachedRegime()?.regime ?? null;
+    const opts = { compositeMin: resolveCompositeMin(policy, regime), rsiEntryMin: resolveRsiEntryMin(policy, regime), regime };
+    const minimum = scoreBreakdown([], opts), weightOf = signalWeights();
     return {
       lastTickAt: tick?.tickAt ?? null,
+      // Today's entry minimum (regime-adjusted, the one the entry gate reads) and the weights the
+      // Score is built with, so the page can show how each Score is made and whether it clears the bar.
+      minimum: { compositeMin: minimum.compositeMin, rsiEntryMin: minimum.rsiEntryMin, regime: minimum.regime, label: minimum.minimumLabel },
+      weights: signalsIn('trend').map(s => ({ name: s.name, weight: weightOf(s.name), learned: /^Learned:/i.test(s.name) })),
       // The composite is the learned weighted one, the number the entry gate reads — not a
       // plain mean of the scores. Same reduction the TUI and the compact scan use.
-      watchlist: tick ? Object.values(tick.watchlist).map(row => ({
-        ...row,
-        composite: signalTally(row.signals).composite,
-      })) : [],
+      watchlist: tick ? Object.values(tick.watchlist).map(row => {
+        const b = scoreBreakdown(row.signals ?? [], opts);
+        return { ...row, composite: signalTally(row.signals ?? []).composite,
+          scoreBreakdown: { signals: b.signals, totalWeight: b.totalWeight }, meetsMinimum: b.meetsMinimum };
+      }) : [],
     };
   });
 

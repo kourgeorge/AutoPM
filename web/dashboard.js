@@ -717,15 +717,53 @@ $('watchlist-search').addEventListener('submit', event => {
   if(!/^[A-Z0-9][A-Z0-9./-]{0,19}$/.test(symbol)){watchFilter.setAttribute('aria-invalid','true');return;}
   watchFilter.removeAttribute('aria-invalid');void openPositionReview(symbol);
 });
+// ── How signals lead to a decision: pure text helpers (T-142) ──────────────
+// No DOM here: tests/decision-path.test.cjs evaluates this block on its own, between the markers.
+// BEGIN decision-path helpers
+const signedScore = (n, dp = 2) => `${n >= 0 ? '+' : ''}${Number(n).toFixed(dp)}`;
+const stepMark = result => result === 'pass' ? '✓' : result === 'fail' ? '✗' : 'not checked';
+/** "1. ✓ Signals: …" — one line per step of the server's decision path, whole text. */
+function decisionStepLines(path) {
+  return (path?.steps || []).map(s => `${s.step}. ${stepMark(s.result)} ${s.title}: ${s.text}`);
+}
+/** The watchlist Score tooltip: each signal's score × weight and its share, the Score, today's minimum. */
+function scoreTip(row, minimum) {
+  const lines = ['Score = weighted average of the trend signals (score × weight ÷ total weight)'];
+  for (const s of row?.scoreBreakdown?.signals || [])
+    lines.push(`${s.name}${s.learned ? ' (learned)' : ''}: ${signedScore(s.score)} × weight ${Number(s.weight).toFixed(2)} → ${signedScore(s.contribution, 3)}`);
+  lines.push(row?.composite == null ? 'Score: not scored' : `Score: ${signedScore(row.composite)}`);
+  if (minimum) lines.push(`minimum today: ${minimum.label}`);
+  if (row?.meetsMinimum != null) lines.push(row.meetsMinimum ? '✓ meets today\'s minimum' : '✗ below today\'s minimum');
+  return lines.join('\n');
+}
+/** ✓ when the Score meets today's minimum, ✗ when it is below, '' when there is no Score. */
+const meetsMark = row => row?.meetsMinimum == null ? '' : row.meetsMinimum ? '✓' : '✗';
+/** The Signals tab's "How signals are used": the same six steps, one line each, with the current weights. */
+function howSignalsLines(minimum, weights) {
+  const w = (weights || []).map(x => `${x.name}${x.learned ? ' (learned)' : ''} ${Number(x.weight).toFixed(2)}`).join(', ');
+  return [
+    `1. Signals: each trend signal scores the stock from −1 (bearish) to +1 (bullish). Current weights: ${w || 'not known yet'}.`,
+    '2. Score: the weighted average of those scores (score × weight ÷ total weight). The trader may only consider buying when the Score is at or above today\'s minimum' +
+      (minimum ? ` (${minimum.label}), and RSI (momentum gauge, 0–100) is at least ${minimum.rsiEntryMin}.` : '.'),
+    '3. Chase filter: a stock already up more than its size limit over the last month counts as chasing, a reason to skip or wait.',
+    '4. Risk and plan: the risk budget sets how many shares are allowed; an entry plan needs reward:risk at or above the minimum and no blocking rule.',
+    '5. Price and quote: an entry needs a fresh price; the bid/ask is from IEX only (one exchange), not the whole market.',
+    '6. The trader decides: buy, skip or wait, and records its whole reason. Open a stock from the watchlist to see each step for it.',
+  ];
+}
+// END decision-path helpers
+
 function renderWatchlist(data) {
   lastWatchlist=data;
   const outdated=!data.lastTickAt || Date.now()-Date.parse(data.lastTickAt)>180000,q=watchQuery(),total=(data.watchlist || []).length;
   // The server sends the learned weighted composite the entry gate reads; sort on it.
   const list=[...watchMatches(data)].sort((a,b)=>(b.composite ?? -Infinity)-(a.composite ?? -Infinity) || a.symbol.localeCompare(b.symbol));
-  const scoreCell=(score,signals,summary)=>{
-    const strength=score==null || Math.abs(score)<0.15 ? '' : Math.abs(score)>=0.5 ? ' strong' : ' mild';
-    const cell=text('span',score==null?'—':`${score>=0?'+':''}${score.toFixed(2)}`,`signal-score${strength && ` ${direction(score)}${strength}`}`);
-    cell.title=[summary,...(signals || []).map(signal=>`${signal.name}: ${signal.score} · ${signal.detail}`)].filter(Boolean).join('\n');
+  const scoreCell=row=>{
+    const score=row.composite,strength=score==null || Math.abs(score)<0.15 ? '' : Math.abs(score)>=0.5 ? ' strong' : ' mild';
+    const cell=text('span','','score-cell'),mark=meetsMark(row);
+    cell.append(text('span',score==null?'—':`${score>=0?'+':''}${score.toFixed(2)}`,`signal-score${strength && ` ${direction(score)}${strength}`}`));
+    if(mark)cell.append(text('span',mark,`meets-mark ${row.meetsMinimum?'pass':'fail'}`));
+    cell.title=scoreTip(row,data.minimum);cell.setAttribute('aria-label',`Score ${score==null?'not scored':score.toFixed(2)}${mark?row.meetsMinimum?', meets today\'s minimum':', below today\'s minimum':''}`);
     return cell;
   };
   const rsiCell=rsi=>{
@@ -739,8 +777,9 @@ function renderWatchlist(data) {
     const symbol=uiButton(row.symbol,()=>openPositionReview(row.symbol));symbol.setAttribute('aria-label',`Open ${row.symbol} details`);symbol.setAttribute('aria-haspopup','dialog');
     const price=text('span',stale?'—':money(row.price),stale?'stale':'');price.title=stale?(row.staleReason || 'Price unavailable or stale'):'';
     return [symbol,price,text('span',stale||row.dayChangePct==null?'—':signedPct(row.dayChangePct),stale?'stale':direction(row.dayChangePct)),
-      scoreCell(row.composite,row.signals,row.signalSummary),rsiCell(row.rsi)];
+      scoreCell(row),rsiCell(row.rsi)];
   });
+  $('watchlist-minimum').textContent=data.minimum?` (today: ${data.minimum.label})`:'';
   $('watchlist-status').textContent=data.error || (!data.lastTickAt?'Waiting for data':`${q?`${list.length} of ${total}`:list.length} symbols${outdated?' · stale snapshot':''}`);
   if(!list.length){
     const empty=q && total ? `No watchlist match · press Enter to open ${q}` : data.error || (!data.lastTickAt?'Waiting for watchlist data.':'No watchlist symbols.');
@@ -1413,7 +1452,8 @@ function renderLearningByRun(list) {
     x.avgReturnPct == null ? '—' : `${x.avgReturnPct >= 0 ? '+' : ''}${x.avgReturnPct.toFixed(2)}%`]);
 }
 async function loadLearning() {
-  const [r] = await Promise.all([api('learning'), loadLearningRuns()]);
+  const [r, w] = await Promise.all([api('learning'), api('watchlist').catch(() => null), loadLearningRuns()]);
+  if (w) $('signals-how-steps').replaceChildren(...howSignalsLines(w.minimum, w.weights).map(line => text('li', line)));
   $('learning-enabled').checked = r.settings.enabled; $('learning-ideas').checked = r.settings.proposeIdeas;
   renderLearningByRun(r.realTrades?.byLearningRun || []);
   if (!r.measured) { $('learning-how').textContent = r.note; return; }
@@ -1907,6 +1947,16 @@ function renderTickerMetrics() {
   if(st.error){panel.append(text('p',`Could not load metrics: ${st.error}`,'review-warning'));return;}
   if(!m){panel.append(text('p','Loading metrics…','review-meta'));return;}
   const r=m.range52w,mo=m.momentum,ma=m.movingAverages,f=m.fundamentals,a=m.analysts;
+
+  // How the signals lead to the trader's buy or skip, step by step (display only).
+  const dp=m.decisionPath;
+  if(dp){
+    const how=reviewSection(panel,'How this decision is made');
+    how.append(text('p',dp.summary,'decision-summary'));
+    const list=text('ul','','decision-steps'),lines=decisionStepLines(dp);
+    dp.steps.forEach((s,i)=>list.append(text('li',lines[i],`decision-step ${s.result}`)));
+    how.append(list);
+  }
 
   // Headline: price, today, place in the 52-week range.
   const head=reviewSection(panel,'Where it stands');

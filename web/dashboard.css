@@ -481,6 +481,15 @@ button, input, select, textarea, .live-view .panel, .live-view > .chat, .card, .
 .signal-score.up { color: var(--up); } .signal-score.down { color: var(--down); }
 .signal-score.mild { opacity: .7; } .signal-score.strong { font-weight: 650; }
 .rsi-zone { color: var(--warn); font-weight: 650; }
+.score-cell { display: inline-flex; align-items: baseline; gap: 4px; cursor: help; }
+.meets-mark { font-size: 10px; } .meets-mark.pass { color: var(--up); } .meets-mark.fail { color: var(--down); }
+.watchlist-score-legend { margin: 0 0 6px; font-size: 11px; color: var(--ink-3); }
+.decision-summary { margin: 0 0 8px; font-weight: 600; white-space: pre-wrap; overflow-wrap: anywhere; }
+.decision-steps, .signals-how-steps { margin: 0; padding-left: 0; list-style: none; display: grid; gap: 6px; font-size: 13px; }
+.decision-step { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink-2); }
+.decision-step.fail { border-left: 2px solid var(--down); padding-left: 6px; }
+.decision-step.pass { border-left: 2px solid var(--up); padding-left: 6px; }
+.decision-step.not_checked { border-left: 2px solid var(--ink-3); padding-left: 6px; }
 .watchlist-meta { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }.watchlist-legend { font-size: 13px; line-height: 1; color: var(--ink-3); cursor: help; }.watchlist-legend:hover, .watchlist-legend:focus-visible { color: var(--accent); }
 #watchlist-status { font-size: 10px; }
 #watchlist-panel .pane-title { align-items: center; gap: 10px; }#watchlist-panel .pane-title h2 { white-space: nowrap; }#watchlist-status { white-space: nowrap; }

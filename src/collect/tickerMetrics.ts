@@ -14,6 +14,7 @@ import type { Bar } from '../core/types';
 import type { Policy } from '../policy/types';
 import type { Regime } from '../macro/regime';
 import { computeSignals, signalTally, type SignalScore } from '../strategy/signals';
+import { signalWeights } from '../signals/registry';
 import { reversalFilter, type ReversalFilter } from '../strategy/reversal';
 import { adx, atr, ema, macd, rsi } from '../strategy/indicators';
 import type { WatchlistData } from '../features/compute';
@@ -243,4 +244,194 @@ export function mapAnalystView(raw: any): AnalystView {
       dividendYieldPct: yieldFraction == null ? null : round(yieldFraction * 100),
     },
   };
+}
+
+// ── How the signals lead to a buy or skip (T-142) ─────────────────────────────
+//
+// Display only. Nothing here decides anything: it restates, step by step, the checks the engine
+// and the trader already run, with the numbers each one saw, so the operator can follow a Score
+// to the trader's buy or skip. The rules themselves stay with their owners (`weightedComposite`,
+// `resolveCompositeMin`, `reversalFilter`, `assessEntryRisk`, the trader's journal).
+
+const REGIME_NAMES: Record<Regime, string> = { expansion: 'expansion', late_cycle: 'late cycle', recession: 'recession', recovery: 'recovery' };
+const signed = (n: number, dp = 2) => `${n >= 0 ? '+' : ''}${n.toFixed(dp)}`;
+
+/** One signal's part in the Score: its score, its weight, and score × weight / total weight. */
+export interface SignalShare { name: string; score: number; weight: number; contribution: number; learned: boolean; detail: string }
+
+export interface ScoreBreakdown {
+  signals: SignalShare[];
+  totalWeight: number;
+  /** The weighted Score (same number as `signalTally`); the contributions add up to it. */
+  composite: number | null;
+  compositeMin: number;
+  rsiEntryMin: number;
+  regime: Regime | null;
+  /** Plain words for the minimum, e.g. "+0.20 (expansion)". */
+  minimumLabel: string;
+  /** Score at or above today's minimum; null when there is no Score. */
+  meetsMinimum: boolean | null;
+}
+
+/**
+ * PURE. Each signal's share of the Score. The Score is sum(weight × score) / sum(weight) (the
+ * plain mean when the weights add to 0, as in `weightedComposite`), so each share is
+ * weight × score / total weight and the shares add up to the Score.
+ */
+export function scoreBreakdown(signals: SignalScore[], opts: { compositeMin: number; rsiEntryMin: number; regime: Regime | null | undefined; weightOf?: (name: string) => number }): ScoreBreakdown {
+  const weightOf = opts.weightOf ?? signalWeights();
+  const weights = signals.map(s => weightOf(s.name));
+  const total = weights.reduce((t, w) => t + w, 0);
+  const shares = signals.map((s, i) => ({
+    name: s.name, score: s.score, weight: parseFloat(weights[i].toFixed(3)),
+    contribution: parseFloat((total > 0 ? s.score * weights[i] / total : s.score / signals.length).toFixed(3)),
+    learned: /^Learned:/i.test(s.name), detail: s.detail,
+  }));
+  const composite = signals.length ? signalTally(signals).composite : null;
+  const regime = opts.regime ?? null;
+  return {
+    signals: shares, totalWeight: parseFloat(total.toFixed(3)), composite,
+    compositeMin: opts.compositeMin, rsiEntryMin: opts.rsiEntryMin, regime,
+    minimumLabel: `${signed(opts.compositeMin)} (${regime ? REGIME_NAMES[regime] : 'base setting, no market regime read yet'})`,
+    meetsMinimum: composite == null ? null : composite >= opts.compositeMin,
+  };
+}
+
+export type StepResult = 'pass' | 'fail' | 'not_checked';
+export interface DecisionStep { step: number; title: string; result: StepResult; text: string }
+
+/** The trader's latest decision on the stock, as `latestDecisionPerSymbol` returns it. */
+export interface LatestDecision {
+  decision: { at: string; kind: string; decision: string; reason: string; basis?: Record<string, any> } | null;
+  stillStands?: boolean;
+  changedSince?: string;
+  note?: string;
+}
+
+export interface DecisionPath {
+  /** One plain sentence: where it stopped. */
+  summary: string;
+  steps: DecisionStep[];
+  breakdown: ScoreBreakdown;
+  latestDecision: LatestDecision | null;
+}
+
+/** "14:02 ET" today, "Dec 3, 14:02 ET" on an earlier day. */
+export function etTimeLabel(iso: string, now: Date = new Date()): string {
+  const at = new Date(iso);
+  if (!Number.isFinite(at.getTime())) return iso;
+  const tz = 'America/New_York';
+  const day = (d: Date) => d.toLocaleDateString('en-US', { timeZone: tz });
+  const time = at.toLocaleTimeString('en-US', { timeZone: tz, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+  return day(at) === day(now) ? `${time} ET` : `${at.toLocaleDateString('en-US', { timeZone: tz, month: 'short', day: 'numeric' })}, ${time} ET`;
+}
+
+const rule = (r: string) => r.replace(/_/g, ' ');
+const ACTED: Record<string, { words: string; ok: boolean }> = {
+  buy: { words: 'bought it', ok: true }, entry: { words: 'bought it', ok: true },
+  keep: { words: 'kept holding it', ok: true }, hold: { words: 'kept holding it', ok: true },
+  wait: { words: 'chose to wait on it', ok: false }, skip: { words: 'skipped it', ok: false },
+  reduce: { words: 'reduced it', ok: false }, exit: { words: 'sold it', ok: false },
+  veto: { words: 'tried to trade it but a safety rule refused', ok: false }, rejected: { words: 'had its order rejected', ok: false },
+};
+const decisionWords = (d: string) => ACTED[d] ?? { words: `recorded "${d}"`, ok: false };
+
+/**
+ * PURE. The six steps from signals to the trader's decision, each with ✓ (pass), ✗ (fail) or
+ * not checked, and the numbers it saw. `riskFit` is the trader's last scan row's risk fit;
+ * `plan` the latest entry plan the trader ran (reward:risk is only known from a plan).
+ */
+export function decisionPath(input: {
+  symbol: string;
+  breakdown: ScoreBreakdown;
+  rsi: number | null;
+  reversal: ReversalFilter | null;
+  notScored?: string | null;
+  riskFit?: { allowed?: boolean; maxQty?: number; blockedBy?: string[]; at?: string } | null;
+  plan?: { allowed?: boolean; maxQty?: number; rewardRisk?: number | null; refusals?: string[]; at?: string } | null;
+  minRewardRisk?: number | null;
+  quote: { price: number | null; source: 'tick' | 'close' | null; stale: boolean; staleReason?: string | null; note?: string | null };
+  latestDecision?: LatestDecision | null;
+  now?: Date;
+}): DecisionPath {
+  const b = input.breakdown, now = input.now ?? new Date();
+  const steps: DecisionStep[] = [];
+  const add = (title: string, result: StepResult, text: string) => { steps.push({ step: steps.length + 1, title, result, text }); };
+  const where = b.regime ? `in ${REGIME_NAMES[b.regime]}` : 'by the base setting (no market regime read yet)';
+
+  // 1. Signals
+  if (!b.signals.length) add('Signals', 'not_checked', `Not scored: ${input.notScored ?? 'not enough daily price history for the signals'}.`);
+  else {
+    const parts = b.signals.map(s => `${s.name}${s.learned ? ' (learned)' : ''} ${signed(s.score)} × weight ${s.weight.toFixed(2)} → ${signed(s.contribution, 3)}`);
+    add('Signals', 'pass', `${parts.join('; ')}. Each share is score × weight ÷ total weight ${b.totalWeight.toFixed(2)}; together they make the Score ${signed(b.composite!)}.`);
+  }
+
+  // 2. Score and RSI against today's minimum
+  let scoreFail: string | null = null;
+  if (b.composite == null) add('Score vs today\'s minimum', 'not_checked', `No Score, so the minimum ${b.minimumLabel} could not be checked.`);
+  else {
+    const scoreOk = b.composite >= b.compositeMin;
+    const scoreText = `Score ${signed(b.composite)} ${scoreOk ? '≥' : '<'} ${signed(b.compositeMin)} needed ${where}`;
+    let rsiText = 'RSI (momentum gauge, 0–100) not known', rsiOk: boolean | null = null;
+    if (input.rsi != null) { rsiOk = input.rsi >= b.rsiEntryMin; rsiText = `RSI (momentum gauge, 0–100) ${input.rsi.toFixed(0)} ${rsiOk ? '≥' : '<'} ${b.rsiEntryMin} needed`; }
+    if (!scoreOk) scoreFail = scoreText;
+    else if (rsiOk === false) scoreFail = rsiText;
+    add('Score vs today\'s minimum', scoreOk && rsiOk !== false ? 'pass' : 'fail', `${scoreText}; ${rsiText}.`);
+  }
+
+  // 3. Chase filter
+  const r = input.reversal;
+  let chasing = false;
+  if (!r || r.oneMonthReturnPct == null) add('Chase filter', 'not_checked', `Not checked${r ? `: ${r.detail}` : ': no price history'}.`);
+  else {
+    chasing = r.chasing;
+    const size = r.sizeBucket === 'unknown' ? 'company size unknown' : `${r.sizeBucket} company`;
+    add('Chase filter', chasing ? 'fail' : 'pass', chasing
+      ? `Up ${signed(r.oneMonthReturnPct, 1)}% in a month, above the +${r.chaseThresholdPct}% limit (${size}): it has already run, a reason to skip or wait for a pullback.`
+      : `${signed(r.oneMonthReturnPct, 1)}% in a month, under the +${r.chaseThresholdPct}% chase limit (${size}).`);
+  }
+
+  // 4. Risk and plan
+  const rr = (v: number | null | undefined) => v == null ? 'reward:risk not set' : `reward:risk ${v.toFixed(2)}${input.minRewardRisk != null ? ` ${v + 1e-10 >= input.minRewardRisk ? '≥' : '<'} ${input.minRewardRisk} minimum` : ''}`;
+  let riskFail: string | null = null;
+  if (input.plan) {
+    const p = input.plan, blocked = p.refusals?.length ? `; blocked by: ${p.refusals.map(rule).join(', ')}` : '';
+    if (!p.allowed) riskFail = p.refusals?.length ? p.refusals.map(rule).join(', ') : 'the entry plan was refused';
+    add('Risk and plan', p.allowed ? 'pass' : 'fail', `Entry plan${p.at ? ` at ${etTimeLabel(p.at, now)}` : ''}: ${p.allowed ? `allowed, up to ${p.maxQty ?? 0} shares` : 'not allowed'}, ${rr(p.rewardRisk)}${blocked}.`);
+  } else if (input.riskFit) {
+    const f = input.riskFit, blocked = f.blockedBy?.length ? `; blocked by: ${f.blockedBy.map(rule).join(', ')}` : '';
+    if (!f.allowed) riskFail = f.blockedBy?.length ? f.blockedBy.map(rule).join(', ') : 'it does not fit the risk budget';
+    add('Risk and plan', f.allowed ? 'pass' : 'fail', `Risk check in the trader's last scan${f.at ? ` (${etTimeLabel(f.at, now)})` : ''}: ${f.allowed ? `fits, up to ${f.maxQty ?? 0} shares` : 'does not fit'}${blocked}. Reward:risk is only checked when the trader runs an entry plan${input.minRewardRisk != null ? ` (minimum ${input.minRewardRisk})` : ''}.`);
+  } else add('Risk and plan', 'not_checked', `The trader has not run a risk check or entry plan on this stock recently${input.minRewardRisk != null ? ` (reward:risk minimum ${input.minRewardRisk})` : ''}.`);
+
+  // 5. Price / quote
+  const q = input.quote, note = q.note ? ` ${q.note}` : '';
+  let quoteFail: string | null = null;
+  if (q.price == null || q.source == null) add('Price and quote', 'not_checked', `No price is known.${note}`);
+  else if (q.stale) { quoteFail = 'the price is stale'; add('Price and quote', 'fail', `Price ${q.price.toFixed(2)} is stale${q.staleReason ? `: ${q.staleReason}` : ''}; an entry needs a fresh quote.${note}`); }
+  else if (q.source === 'close') add('Price and quote', 'not_checked', `Only the last daily close (${q.price.toFixed(2)}) is known, no live quote; an entry needs a fresh quote.${note}`);
+  else add('Price and quote', 'pass', `Fresh price ${q.price.toFixed(2)} from the last engine check.${note}`);
+
+  // 6. The trader's own judgement, with its whole reason
+  const d = input.latestDecision?.decision ?? null;
+  let decisionText: string;
+  if (!d) {
+    decisionText = `no decision recorded by the trader for ${input.symbol}`;
+    add('The trader\'s decision', 'not_checked', `No decision recorded for ${input.symbol}.`);
+  } else {
+    const w = decisionWords(d.decision), when = etTimeLabel(d.at, now);
+    const stands = input.latestDecision?.stillStands ? 'This decision still stands.' : `No longer stands${input.latestDecision?.changedSince ? `: ${input.latestDecision.changedSince}` : ''}.`;
+    decisionText = `the trader ${w.words} at ${when}: ${d.reason}`;
+    add('The trader\'s decision', w.ok ? 'pass' : 'fail', `${w.words.charAt(0).toUpperCase() + w.words.slice(1)} at ${when}: ${d.reason} ${stands}`);
+  }
+
+  let summary: string;
+  const end = /[.!?]$/.test(decisionText.trim()) ? '' : '.';
+  if (b.composite == null) summary = `Not scored yet, so the trader is not offered it as a buy; ${decisionText}${end}`;
+  else if (scoreFail) summary = `Stops at the Score check (${scoreFail}); ${decisionText}${end}`;
+  else {
+    const buts = [chasing && 'it has already run too far to chase', riskFail && `the risk check blocks it (${riskFail})`, quoteFail].filter(Boolean);
+    summary = `Passes the signal checks${buts.length ? `, but ${buts.join(' and ')}` : ''}; ${decisionText}${end}`;
+  }
+  return { summary, steps, breakdown: b, latestDecision: input.latestDecision ?? null };
 }

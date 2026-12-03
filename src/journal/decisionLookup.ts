@@ -1,4 +1,5 @@
 import { canonicalSymbol } from '../core/symbols';
+import { iterateRecords } from '../core/storage';
 import { getLastTick } from '../features/lastTick';
 import { readDecisionsNewestFirst } from './journal';
 import { recordStanding, scanComposite, scanRowInRequest, standingHistory, type Basis } from './reviewDecisions';
@@ -75,4 +76,37 @@ export function latestDecisionPerSymbol(symbols: string[], opts: { kinds?: strin
     const check = recordStanding(h, r, currentBasis(r.symbol!));
     return { symbol, decision: decisionItem(r), stillStands: check.changed.length === 0, ...(check.changed.length ? { changedSince: check.summary } : {}) };
   });
+}
+
+interface RiskToolCall { name: string; role?: string; input?: { symbol?: string }; result?: string; startedAt?: string }
+const parseJson = (s: string | undefined): any => { try { return JSON.parse(s ?? ''); } catch { return null; } };
+export interface RiskReadings {
+  riskFit: { allowed?: boolean; maxQty?: number; blockedBy?: string[]; at: string } | null;
+  plan: { allowed?: boolean; maxQty?: number; rewardRisk?: number | null; refusals: string[]; at: string } | null;
+}
+
+/**
+ * The trader's latest risk reading on `symbol`, for the dashboard's "how this decision is made":
+ * the risk fit from its newest watchlist scan that lists the stock, and its newest entry plan for
+ * the stock (the only place reward:risk is known). Read from the saved tool calls of the last few
+ * days; either is null when the trader has not looked.
+ */
+export function latestRiskReadings(symbol: string, days = 3): RiskReadings {
+  const key = canonicalSymbol(symbol);
+  const out: RiskReadings = { riskFit: null, plan: null };
+  for (const c of iterateRecords<RiskToolCall>('tool-calls', { desc: true, days,
+    where: v => v.role === 'trader' && (v.name === 'get_watchlist_scan' || v.name === 'get_entry_plan') })) {
+    if (out.riskFit && out.plan) break;
+    const at = c.value.startedAt ?? c.at, result = parseJson(c.value.result);
+    if (!result || typeof result !== 'object') continue;
+    if (c.value.name === 'get_entry_plan' && !out.plan && typeof result.allowed === 'boolean' && result.symbol && canonicalSymbol(result.symbol) === key)
+      out.plan = { allowed: result.allowed, maxQty: result.maxQty ?? 0, rewardRisk: result.rewardRisk ?? null,
+        refusals: (result.violations ?? []).map((v: { rule: string }) => v.rule), at };
+    if (c.value.name === 'get_watchlist_scan' && !out.riskFit) {
+      const row = (Array.isArray(result.rows) ? result.rows : []).find((r: { symbol?: string }) => r?.symbol && canonicalSymbol(r.symbol) === key);
+      if (row?.riskFit) out.riskFit = { allowed: row.riskFit.allowed, maxQty: row.riskFit.maxQty,
+        blockedBy: row.riskFit.blockedBy ?? (row.riskFit.violations ?? []).map((v: { rule: string }) => v.rule), at };
+    }
+  }
+  return out;
 }
