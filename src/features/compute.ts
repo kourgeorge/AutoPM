@@ -49,6 +49,11 @@ export interface PositionData {
   barsAsOf?: string | null;
   barsSource?: string | null;
   quoteAsOf?: string | null;
+  /**
+   * Plain label for the price's time when it needs one — in the night session the price is
+   * the 20:00 ET last trade (`NIGHT_PRICE_LABEL`), not a current one. Absent otherwise.
+   */
+  priceNote?: string | null;
   symbol: string;
   qty: number;
   price: number | null;
@@ -99,6 +104,8 @@ export interface WatchlistData {
    * prior close.
    */
   dayChangePct: number | null;
+  /** Same as `PositionData.priceNote`: at night the price and `dayChangePct` are as of 20:00 ET. */
+  priceNote?: string | null;
   /** Multi-signal scores for judge-style synthesis by the trader LLM. */
   signals: SignalScore[];
   signalSummary: string;
@@ -294,6 +301,7 @@ function buildPositionData(
     barsAsOf: isUsable(bars) ? bars.asOf : null,
     barsSource: isUsable(bars) ? bars.source : null,
     quoteAsOf: isUsable(price) ? price.asOf : null,
+    ...(isUsable(price) && price.note ? { priceNote: price.note } : {}),
     qty: pos.qty,
     price: spot,
     marketValue: Number.isFinite(pos.marketValue as number) ? (pos.marketValue as number) : null,
@@ -380,6 +388,7 @@ function buildWatchlistData(
     rsi: ind.rsi,
     atr: ind.atr,
     dayChangePct: dayChangePct(value, barsArray, computedAt),
+    ...(isUsable(price) && price.note ? { priceNote: price.note } : {}),
     signals,
     signalSummary: summary,
     reversal,

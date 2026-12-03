@@ -688,6 +688,8 @@ function renderPortfolio(p, s) {
     symbol.setAttribute('aria-label',`Open ${v.symbol} position details`);symbol.title='Open position details';
     symbol.setAttribute('aria-haspopup','dialog');
     const price = text('span', v.price == null ? 'Unavailable' : money(v.price), v.stale ? 'stale' : '');
+    // Night session: the price is the 20:00 ET last trade, not a current one (NIGHT_PRICE_LABEL).
+    if (v.priceNote && v.price != null) { price.append(' ', text('small', 'at 20:00 ET', 'muted')); price.title = v.priceNote; }
     const before = lastPrices.get(v.symbol);
     if (before != null && v.price != null && before !== v.price) price.classList.add(v.price > before ? 'tick-up' : 'tick-down');
     lastPrices.set(v.symbol, v.price);
@@ -738,7 +740,10 @@ function renderWatchlist(data) {
     const stale=outdated || row.stale || row.price==null;
     const symbol=uiButton(row.symbol,()=>openPositionReview(row.symbol));symbol.setAttribute('aria-label',`Open ${row.symbol} details`);symbol.setAttribute('aria-haspopup','dialog');
     const price=text('span',stale?'—':money(row.price),stale?'stale':'');price.title=stale?(row.staleReason || 'Price unavailable or stale'):'';
-    return [symbol,price,text('span',stale||row.dayChangePct==null?'—':signedPct(row.dayChangePct),stale?'stale':direction(row.dayChangePct)),
+    const change=text('span',stale||row.dayChangePct==null?'—':signedPct(row.dayChangePct),stale?'stale':direction(row.dayChangePct));
+    // Night session: price and day change are as of the 20:00 ET last trade.
+    if(row.priceNote && !stale){price.append(' ',text('small','20:00','muted'));price.title=row.priceNote;change.title=`Day change as of 20:00 ET — ${row.priceNote}`;}
+    return [symbol,price,change,
       scoreCell(row.composite,row.signals,row.signalSummary),rsiCell(row.rsi)];
   });
   $('watchlist-status').textContent=data.error || (!data.lastTickAt?'Waiting for data':`${q?`${list.length} of ${total}`:list.length} symbols${outdated?' · stale snapshot':''}`);

@@ -18,7 +18,8 @@ import {
 // Only the reporting predicate remains here. The rules that *refuse* an order moved below
 // the decision maker, into `enterPosition`, where a second caller cannot skip them.
 import { dailyLossStatus } from '../strategy/riskManager';
-import { etNow, marketCountdown, nightSession } from '../core/time';
+import { etNow, marketCountdown, marketSession, nightSession } from '../core/time';
+import { NIGHT_PRICE_LABEL } from '../collect/priceSource';
 import { todaySessionTimes } from '../collect/marketCalendar';
 import { ackEvent, getPendingEvents, type AckDisposition } from '../features/eventBus';
 import { automationLevel } from '../core/automation';
@@ -952,8 +953,10 @@ async function toolGetOpenOrders(): Promise<string> {
   });
 }
 
-async function toolGetPositions(): Promise<string> {
+export async function toolGetPositions(now = new Date()): Promise<string> {
   const positions = await readPositions();
+  // Night session: the values are priced off the 20:00 ET last trade, not current prices.
+  const night = marketSession(now) === 'closed' && nightSession(now);
   return JSON.stringify({
     count: positions.length,
     maxPositions: getPolicy().risk.maxPositions,
@@ -963,6 +966,7 @@ async function toolGetPositions(): Promise<string> {
       avgCost: p.avgCost,
       marketValue: p.marketValue,
       unrealizedPnL: p.unrealizedPnL,
+      ...(night ? { priceNote: NIGHT_PRICE_LABEL } : {}),
     })),
   });
 }

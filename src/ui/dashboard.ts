@@ -48,6 +48,8 @@ export interface PositionRow {
   distanceToTargetPct: number | null;
   rsi: number | null;
   heldForMs: number | null;
+  /** Set at night: the price is the 20:00 ET last trade (see `NIGHT_PRICE_LABEL`). */
+  priceNote?: string | null;
 }
 
 /** Structural subset of `compute.ts`'s `WatchlistData`. */
@@ -57,6 +59,7 @@ export interface WatchRow {
   stale: boolean;
   rsi: number | null;
   dayChangePct: number | null;
+  priceNote?: string | null;
   signals: SignalScore[];
   signalSummary: string;
 }
@@ -664,6 +667,7 @@ export function renderSidebar(m: DashboardModel, width: number, height: number):
   head.push(
     joinChunks(f, width, ' · ', [
       { text: t ? `tick ${f.ageOf(t.tickAt, m.now)} ago` : 'awaiting first tick', color: 'gray-fg' },
+      { text: t && nightPrices(t) ? NIGHT_PRICES_CHUNK : '', color: 'yellow-fg' },
     ]),
   );
 
@@ -740,6 +744,14 @@ export function renderSidebar(m: DashboardModel, width: number, height: number):
   }
 
   return lines.slice(0, height);
+}
+
+/** Terminal wording of `NIGHT_PRICE_LABEL`: the prices and day change shown are from 20:00 ET. */
+export const NIGHT_PRICES_CHUNK = 'prices & chg as of 20:00 ET (night)';
+
+/** Whether any shown price carries the night label (the 20:00 ET last trade). */
+export function nightPrices(t: TickSnapshot): boolean {
+  return Object.values(t.positions).some(p => p.priceNote) || Object.values(t.watchlist).some(w => w.priceNote);
 }
 
 function tokenSummary(m: DashboardModel): string | null {
