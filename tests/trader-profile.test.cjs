@@ -98,3 +98,22 @@ test('ten or more round trips drop the small-sample wording; settings and reward
   assert.match(p.performance.tStatCaveat, /t-statistic|No t-statistic/);
   assert.equal(buildTraderProfile({ decisions: [], card, settings: p.settingsCheck.saved }).behaviour.entriesPerSession, null);
 });
+
+test('sessions: the profile rows and its scorecard cover the same window as the review', () => {
+  const { toolGetDecisionReview } = from('review/decisionReview');
+  const review = JSON.parse(toolGetDecisionReview({ sessions: 1 }));
+  assert.equal(review.rows, undefined, 'the review tool does not send its raw rows');
+  const p = JSON.parse(toolGetTraderProfile({ sessions: 1 }));
+  assert.deepEqual(p.window, review.window);
+  assert.equal(p.window.sessions, 1);
+  assert.equal(p.window.from, '2026-11-19T14:00:00.000Z');
+  assert.equal(p.behaviour.entriesTotal, review.entriesPlaced);
+  // Only the one round trip closed in that last session counts, not all 12 from all time.
+  assert.equal(p.sample.closedRoundTrips, 1);
+  assert.equal(p.performance.winRatePct, 100);
+  assert.match(p.performance.covers, /closed since 2026-11-19T14:00:00\.000Z/);
+  assert.match(p.summary, /Closed trades \(round trips closed since 2026-11-19/);
+  const all = JSON.parse(toolGetTraderProfile({}));
+  assert.equal(all.sample.closedRoundTrips, 12);
+  assert.equal(all.performance.covers, 'all closed round trips');
+});

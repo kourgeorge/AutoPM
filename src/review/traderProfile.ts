@@ -3,12 +3,11 @@
  * already keeps (journal, fills via the scorecard, saved settings). Read-only. It never
  * shortens a reason; it counts and quotes. Every tendency carries the number of records behind it.
  */
-import { readDecisionsNewestFirst } from '../journal/journal';
+import { readDecisionsNewestFirst, decisionsInWindow, positiveNumberInput, type DecisionWindow } from '../journal/journal';
 import { buildDecisionReview } from './decisionReview';
 import { scorecard, type Scorecard } from './metrics';
 import { getPolicy } from '../policy/load';
 import { getLastTick } from '../features/lastTick';
-import { etDateOf } from '../core/time';
 import type { DecisionRecord } from '../journal/types';
 
 /** Below this many closed round trips, win rate and expectancy are noise. */
@@ -27,12 +26,13 @@ export interface TraderProfileInput {
   settings: ProfileSettings;
   /** Current share of equity invested, when known. */
   investedPct?: number | null;
-  window?: { days?: number; sessions?: number; since?: string; until?: string; now?: number };
+  window?: DecisionWindow;
+  /** Plain words for which closed round trips `card` covers, e.g. "closed since 2026-11-04T14:00:00Z". */
+  cardCovers?: string;
 }
 
 export interface Tendency { statement: string; evidenceCount: number }
 
-const dayOf = (r: DecisionRecord) => etDateOf(Date.parse(r.at)) ?? r.at.slice(0, 10);
 const round = (n: number, dp = 2) => Math.round(n * 10 ** dp) / 10 ** dp;
 
 /** How an exit explained itself, by the plain words it used. First match wins. */
@@ -64,9 +64,8 @@ export function buildTraderProfile(input: TraderProfileInput) {
   const perSessionEntries = Object.values(review.perSession).map(s => s.entry ?? 0);
   const perSessionWaits = Object.values(review.perSession).map(s => (s.skip ?? 0) + (s.hold ?? 0));
 
-  // The rows the review used, again, for the checks the review does not make.
-  const from = review.window.from, to = review.window.to;
-  const rows = from == null ? [] : input.decisions.filter(r => r.at >= from && r.at <= to!);
+  // The rows the review used, for the checks the review does not make.
+  const rows = review.rows;
   const declines = rows.filter(r => r.kind === 'skip' || r.kind === 'hold');
   const exits = rows.filter(r => r.kind === 'exit');
 
@@ -93,6 +92,7 @@ export function buildTraderProfile(input: TraderProfileInput) {
   };
 
   const performance = {
+    covers: input.cardCovers ?? null,
     winRatePct: card.winRate,
     expectancy: card.expectancy,
     expectancyR: card.expectancyR,
@@ -178,7 +178,7 @@ export function buildTraderProfile(input: TraderProfileInput) {
 function plainSummary(p: {
   sample: { tooSmall: boolean; note: string | null; closedRoundTrips: number };
   behaviour: { entriesPerSession: number | null; waitsPerSession: number | null; guardBlocks: number };
-  performance: { winRatePct: number | null; expectancy: number | null; avgHoldHours: number | null; expectancyTStat: number | null };
+  performance: { covers: string | null; winRatePct: number | null; expectancy: number | null; avgHoldHours: number | null; expectancyTStat: number | null };
   stopDiscipline: { summary: string };
   adherence: string[];
   exitsByReason: Record<string, number>;
@@ -191,7 +191,7 @@ function plainSummary(p: {
     lines.push(`It enters about ${p.behaviour.entriesPerSession} time(s) per session and waits (skips or holds) about ${p.behaviour.waitsPerSession} time(s).`);
   } else lines.push('There are no journal decisions in this window.');
   if (p.card.trades > 0) {
-    lines.push(`Closed trades: ${p.card.trades}, win rate ${p.performance.winRatePct}%, average result $${p.performance.expectancy} per trade, average hold ${p.performance.avgHoldHours} hours.`);
+    lines.push(`Closed trades${p.performance.covers ? ` (${p.performance.covers})` : ''}: ${p.card.trades}, win rate ${p.performance.winRatePct}%, average result $${p.performance.expectancy} per trade, average hold ${p.performance.avgHoldHours} hours.`);
   } else lines.push('No trade has closed yet, so there is no win rate or hold time.');
   lines.push(p.stopDiscipline.summary);
   const exits = Object.entries(p.exitsByReason).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${v}`).join(', ');
@@ -204,17 +204,24 @@ function plainSummary(p: {
 }
 
 export function toolGetTraderProfile(input: Record<string, unknown>): string {
-  const num = (k: string) => {
-    if (input[k] == null) return undefined;
-    const n = Number(input[k]);
-    if (!Number.isFinite(n) || n < 0) throw new Error(`${k} must be a positive number`);
-    return n;
-  };
-  const days = num('days'), sessions = num('sessions');
+  const days = positiveNumberInput(input, 'days'), sessions = positiveNumberInput(input, 'sessions');
   const policy = getPolicy();
+  // One window for both halves: the journal rows and the closed round trips behind the win rate.
+  const rows = decisionsInWindow(readDecisionsNewestFirst(), { days, sessions });
+  let cardDays = days;
+  let cardCovers = days != null ? `round trips closed in the last ${days} day(s)` : 'all closed round trips';
+  if (sessions != null) {
+    const start = rows[0]?.at;
+    // Since the first decision of the window (the scorecard reads its own clock, so one second of slack).
+    cardDays = start == null ? 0 : Math.max(0, Date.now() - Date.parse(start) + 1000) / 86_400_000;
+    cardCovers = start == null
+      ? 'no round trips (no journal decisions in this window)'
+      : `round trips closed since ${start}, the start of the last ${sessions} session(s) with decisions`;
+  }
   const profile = buildTraderProfile({
-    decisions: readDecisionsNewestFirst(),
-    card: scorecard({ days }),
+    decisions: rows,
+    card: scorecard({ days: cardDays }),
+    cardCovers,
     settings: {
       targetInvestedPct: policy.risk.targetInvestedPct ?? null,
       minInvestedPct: policy.risk.minInvestedPct ?? null,
@@ -222,7 +229,6 @@ export function toolGetTraderProfile(input: Record<string, unknown>): string {
       minRewardRisk: policy.risk.minRewardRisk ?? null,
     },
     investedPct: getLastTick()?.portfolio?.grossDeployedPct ?? null,
-    window: { days, sessions },
   });
   return JSON.stringify(profile);
 }

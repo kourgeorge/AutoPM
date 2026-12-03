@@ -3,6 +3,7 @@ import { getPolicy, getPolicyHash } from '../policy/load';
 import type { DecisionInput, DecisionRecord } from './types';
 import type { Order } from '../state/state';
 import { canonicalSymbol } from '../core/symbols';
+import { etDateOf } from '../core/time';
 import { appendRecord, readRecord, readRecords, saveRecord, listRecords, transaction } from '../core/storage';
 import { agentContext, assertAgentActive } from '../core/agentContext';
 import { getLastTick } from '../features/lastTick';
@@ -116,6 +117,55 @@ export function readDecisions(opts: { symbol?: string; limit?: number; filter?: 
 export function readDecisionsNewestFirst(): DecisionRecord[] {
   if (ephemeral) return [];
   return listRecords<DecisionRecord>('journal', { desc: true }).map(r => withOrder(r.value));
+}
+
+/** The ET session day a decision belongs to (YYYY-MM-DD). */
+export function decisionDay(r: { at: string }): string {
+  return etDateOf(Date.parse(r.at)) ?? r.at.slice(0, 10);
+}
+
+export interface DecisionWindow {
+  /** Look back this many calendar days from `now` (ignored when `sessions` is given). */
+  days?: number;
+  /** Or: the last N sessions (days) that have any journal rows. */
+  sessions?: number;
+  since?: string;
+  until?: string;
+  symbol?: string;
+  now?: number;
+}
+
+/** The decisions inside a window, oldest first. `all` may be in any order. */
+export function decisionsInWindow(all: DecisionRecord[], w: DecisionWindow = {}): DecisionRecord[] {
+  const key = w.symbol ? canonicalSymbol(w.symbol) : null;
+  const time = (name: 'since' | 'until', v?: string) => {
+    if (v == null) return null;
+    const t = Date.parse(v);
+    if (!Number.isFinite(t)) throw new Error(`${name} must be an ISO date or time`);
+    return t;
+  };
+  let since = time('since', w.since);
+  const until = time('until', w.until);
+  const now = w.now ?? Date.now();
+  if (since == null && w.days != null && w.sessions == null) since = now - Math.max(0, w.days) * 86_400_000;
+
+  let rows = all
+    .filter(r => (since == null || Date.parse(r.at) >= since) && (until == null || Date.parse(r.at) < until)
+      && (!key || (r.symbol != null && canonicalSymbol(r.symbol) === key)))
+    .sort((a, b) => Date.parse(a.at) - Date.parse(b.at) || a.id.localeCompare(b.id));
+  if (w.sessions != null) {
+    const keep = new Set([...new Set(rows.map(decisionDay))].sort().slice(-Math.max(1, w.sessions)));
+    rows = rows.filter(r => keep.has(decisionDay(r)));
+  }
+  return rows;
+}
+
+/** A tool input that must be a number of at least 0 (above 0 when `allowZero` is false); undefined when absent. */
+export function positiveNumberInput(input: Record<string, unknown>, k: string, allowZero = true): number | undefined {
+  if (input[k] == null) return undefined;
+  const n = Number(input[k]);
+  if (!Number.isFinite(n) || n < 0 || (!allowZero && n === 0)) throw new Error(`${k} must be a positive number`);
+  return n;
 }
 
 export function decision(
