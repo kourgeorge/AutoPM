@@ -1,7 +1,7 @@
 import { canonicalSymbol } from '../core/symbols';
 import { getLastTick } from '../features/lastTick';
 import { readDecisionsNewestFirst } from './journal';
-import { recordStanding, scanComposite, scanRowInRequest, standingHistory, type Basis } from './reviewDecisions';
+import { composite, decisionPrice, recordStanding, scanRowInRequest, standingHistory, type Basis } from './reviewDecisions';
 import type { DecisionRecord } from './types';
 
 /**
@@ -23,8 +23,11 @@ export function decisionBasis(r: DecisionRecord): Record<string, unknown> {
   const plan = r.entryPlan ? drop({ allowed: r.entryPlan.allowed, maxQty: r.entryPlan.maxQty, rewardRisk: r.entryPlan.rewardRisk,
     refusals: r.entryPlan.refusals?.length ? r.entryPlan.refusals : null }) : null;
   return drop({
-    price: r.intendedPrice ?? r.price ?? r.fillPrice ?? scan?.price ?? null,
-    composite: scan ? scanComposite(scan) : null,
+    // The standing check's price rule first. fillPrice and the scan's price only fill in the
+    // number shown to a reader (an entry known only by its fill, a skip saved with no price);
+    // the standing check does not measure from them.
+    price: decisionPrice(r) ?? r.fillPrice ?? scan?.price ?? null,
+    composite: scan ? composite(scan) : null,
     riskAdjustedScore: scan?.riskAdjustedScore ?? null,
     stop: r.intendedStop ?? null,
     target: r.intendedTarget ?? null,
