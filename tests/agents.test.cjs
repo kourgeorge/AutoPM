@@ -436,6 +436,18 @@ test('sleep is refused once while a plan or comparison has no decision; the cycl
   assert.equal(rd.journalUnresolved(req), 0, 'running it again writes nothing new');
 });
 
+test('a failed exit comparison on a stock the account does not hold opens no hold decision; a successful one still does', () => {
+  const rd = from('journal/reviewDecisions'), req = 'req-cmp-failed';
+  storage.saveRecord('tool-calls', 'cmp-ibm-failed', { name: 'compare_position_actions', role: 'trader', requestId: req, input: { symbol: 'IBM' },
+    result: JSON.stringify({ error: 'A confirmed holding and fresh quote are required' }) });
+  storage.saveRecord('tool-calls', 'cmp-aapl-ok', { name: 'compare_position_actions', role: 'trader', requestId: req, input: { symbol: 'AAPL' },
+    result: JSON.stringify({ symbol: 'AAPL', alternatives: [] }) });
+  const open = rd.unresolvedDecisions(req);
+  assert.deepEqual(open.map(o => [o.symbol, o.kind]), [['AAPL', 'hold']], 'only the held, successfully compared AAPL is open');
+  assert.equal(rd.journalUnresolved(req), 1);
+  assert.ok(!journal.readDecisions({ filter: d => d.requestId === req }).some(d => d.symbol === 'IBM'), 'no hold IBM row');
+});
+
 test("a trader's candidate wait is a skip with its plan, written once per change; a researcher's is advice", () => {
   const { saveCandidateReview } = from('review/decisionFollowup'), rd = from('journal/reviewDecisions');
   const review = (role, n, reason, decision = 'wait', rewardRisk = 1.91, levels) => {

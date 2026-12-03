@@ -39,6 +39,11 @@ const REVIEWS = ['record_candidate_review', 'record_position_review'];
 const ACTED = ['entry', 'exit', 'veto', 'rejected'];
 
 function parse<T>(json: string | undefined): T | null { try { return JSON.parse(json ?? '') as T; } catch { return null; } }
+/** True when a tool's saved result is an error (the tool runner saves a thrown error as `{ error }`). */
+function failed(result: string | undefined): boolean {
+  const r = parse<{ error?: unknown; ok?: unknown }>(result);
+  return !r || typeof r !== 'object' || r.error != null || r.ok === false;
+}
 
 /** The trader's tool calls in one request, oldest first. */
 function tradersCalls(requestId: string, names: string[]) {
@@ -308,7 +313,10 @@ function earlierScanStands(h: History): boolean {
  * comparison with no decision recorded, or a buy/reduce/exit review with no order behind it.
  */
 export function unresolvedDecisions(requestId: string, now: Date = new Date()): Unresolved[] {
-  const calls = tradersCalls(requestId, [...PREVIEWS, ...REVIEWS]);
+  // A failed exit comparison looked at nothing: on 2026-12-03 one on IBM, which the account did
+  // not hold, failed ("A confirmed holding and fresh quote are required") and still opened a
+  // "hold IBM" decision. It succeeds only on a real holding, so only a success needs a decision.
+  const calls = tradersCalls(requestId, [...PREVIEWS, ...REVIEWS]).filter(c => c.value.name !== 'compare_position_actions' || !failed(c.value.result));
   const journal = readDecisions({ filter: r => r.requestId === requestId && r.symbol != null });
   const symbols = new Map<string, string>();
   for (const c of calls) {
