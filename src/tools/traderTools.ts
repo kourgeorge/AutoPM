@@ -51,6 +51,8 @@ import {
 import { canonicalSymbol, sameSymbol } from '../core/symbols';
 import { decision, readDecisions, readDecisionsNewestFirst, recordDecision } from '../journal/journal';
 import type { DecisionRecord } from '../journal/types';
+import { decisionItem, latestDecisionPerSymbol } from '../journal/decisionLookup';
+import { INLINE_RESULT_LIMIT } from '../agents/savedResults';
 import { decisionHistory, decisionMark, sleepRefusedBefore, standingDecision, unresolvedDecisions } from '../journal/reviewDecisions';
 import { recordLesson, listLessons, allLessons } from '../journal/lessons';
 import { scorecard } from '../review/metrics';
@@ -216,7 +218,7 @@ export const TRADER_TOOL_DEFINITIONS: ToolDefinition[] = [
   },
   {
     name: 'get_journal',
-    description: 'Read past decisions, oldest first: entries, exits, holds, skips, adjustments, guard vetoes and venue rejections, each with its rationale and the numbers it intended. This is the durable record of what this system has done and why, back to its first decision. Filter by symbol, kind and date. To walk the whole history, page backwards: pass the returned `nextBefore` as `before` until `more` is false. Most records are skips; pass kinds to leave them out.',
+    description: 'Read past decisions, oldest first: entries, exits, holds, skips, adjustments, guard vetoes and venue rejections, each with its rationale and the numbers it intended. This is the durable record of what this system has done and why, back to its first decision. Filter by symbol, kind and date. To walk the whole history, page backwards: pass the returned `nextBefore` as `before` until `more` is false. Most records are skips; pass kinds to leave them out. Kinds: skip = a candidate passed on (a declined or deferred buy), hold = a holding kept, entry = a buy, exit = a sale. For the trader\'s own reasons one by one: brief:true gives each decision as {at, symbol, kind, decision, actor, reason (whole), basis (the numbers it was based on when recorded: price, composite, riskAdjustedScore, stop, target, plan with allowed/maxQty/rewardRisk/refusals), id}, and newestFirst:true lists newest first; e.g. the last 10 skips = kinds ["skip"], limit 10, brief, newestFirst, in one small result. latestPerSymbol:true with symbols gives each named stock\'s latest decision (kinds still apply) and whether it still stands (stillStands) or what changed since (changedSince), or decision null when none was ever recorded.',
     input_schema: {
       type: 'object',
       properties: {
@@ -226,6 +228,10 @@ export const TRADER_TOOL_DEFINITIONS: ToolDefinition[] = [
         until: { type: 'string', description: 'Optional ISO date or time — only decisions before it.' },
         before: { type: 'string', description: 'Optional — a decision id from a previous page\'s `nextBefore`: return the page of matches just older than it.' },
         limit: { type: 'integer', description: 'Most recent N matching records (default 20).', minimum: 1, maximum: 200 },
+        symbols: { type: 'array', items: { type: 'string' }, maxItems: 50, description: 'Optional — filter to these symbols (with or instead of symbol).' },
+        brief: { type: 'boolean', description: 'Optional — each decision as when, symbol, kind, decision, the whole reason and its recorded numbers (basis).' },
+        newestFirst: { type: 'boolean', description: 'Optional — list the page newest first instead of oldest first.' },
+        latestPerSymbol: { type: 'boolean', description: 'Optional — with symbols: one entry per symbol, its latest decision with stillStands / changedSince, or decision null if none recorded.' },
       },
       required: [],
     },
@@ -1331,10 +1337,15 @@ function toolGetJournal(input: Record<string, unknown>): string {
     return t;
   };
   const since = time('since'), until = time('until');
-  const key = symbol ? canonicalSymbol(symbol) : null;
+  const named = [...(symbol ? [symbol] : []), ...(Array.isArray(input.symbols) ? input.symbols.map(String) : [])].filter(s => s.trim());
+  if (input.latestPerSymbol) {
+    if (!named.length) throw new Error('latestPerSymbol needs symbols (or symbol)');
+    return JSON.stringify({ order: 'as asked', symbols: latestDecisionPerSymbol(named, { kinds }) });
+  }
+  const keys = named.length ? new Set(named.map(canonicalSymbol)) : null;
   const matches = (r: DecisionRecord) => {
     const at = Date.parse(r.at);
-    return (!key || (r.symbol != null && canonicalSymbol(r.symbol) === key)) && (!kinds || kinds.includes(r.kind))
+    return (!keys || (r.symbol != null && keys.has(canonicalSymbol(r.symbol)))) && (!kinds || kinds.includes(r.kind))
       && (since == null || at >= since) && (until == null || at < until);
   };
   // Newest first in journal order, so `before` is an exact position rather than a timestamp
@@ -1351,12 +1362,14 @@ function toolGetJournal(input: Record<string, unknown>): string {
   // One more than asked for (the loop above stops at limit + 1), to know whether an older page exists.
   const more = page.length > limit;
   // Null fields dropped: most of a hold record is nulls, and they cost the room below.
+  // brief: each decision cut to when / what / the whole reason / the numbers it was based on.
   const records = (more ? page.slice(1) : page)
-    .map(r => Object.fromEntries(Object.entries(r).filter(([, v]) => v !== null)));
+    .map(r => input.brief ? decisionItem(r) : Object.fromEntries(Object.entries(r).filter(([, v]) => v !== null)));
   // Oldest first, and the turn runner cuts an oversized result from the END — which is the
   // newest decision, the one a "why did we sell" question is about. So trim from the front
   // here, inside that bound, and say how much was trimmed.
-  const BUDGET = 9000;
+  // Brief items are small, so their page may run up to just under the inline result limit.
+  const BUDGET = input.brief ? INLINE_RESULT_LIMIT - 2000 : 9000;
   let size = 0, start = records.length;
   while (start > 0 && size + JSON.stringify(records[start - 1]).length + 1 <= BUDGET) size += JSON.stringify(records[--start]).length + 1;
   const kept = records.slice(start);
@@ -1366,7 +1379,8 @@ function toolGetJournal(input: Record<string, unknown>): string {
     more: more || start > 0,
     ...(oldest?.id && (more || start > 0) ? { nextBefore: oldest.id } : {}),
     ...(start > 0 ? { omittedOlder: start, note: `The ${start} oldest of this page were left out to fit; pass nextBefore as before to read them and everything older.` } : {}),
-    decisions: kept,
+    ...(input.newestFirst ? { order: 'newest first' } : {}),
+    decisions: input.newestFirst ? [...kept].reverse() : kept,
   });
 }
 

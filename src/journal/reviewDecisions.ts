@@ -34,7 +34,7 @@ const PREVIEWS = ['get_entry_plan', 'compare_position_actions'];
  * the journal stayed empty because no entry plan had been run.
  */
 const SCAN_CANDIDATES_TO_DECIDE = 3;
-interface ScanRow { symbol?: string; price?: number | null; priceStale?: boolean; composite?: number | null; riskAdjustedScore?: number | null; atr?: number | null; tally?: { composite?: number | null }; riskFit?: { maxQty?: number } | null }
+export interface ScanRow { symbol?: string; price?: number | null; priceStale?: boolean; composite?: number | null; riskAdjustedScore?: number | null; atr?: number | null; tally?: { composite?: number | null }; riskFit?: { maxQty?: number } | null }
 const REVIEWS = ['record_candidate_review', 'record_position_review'];
 const ACTED = ['entry', 'exit', 'veto', 'rejected'];
 
@@ -132,8 +132,8 @@ export interface StandingCheck {
   /** "price +2.4% since your skip at 10:15 ET" — empty when nothing changed. */
   summary: string;
 }
-interface Basis { symbol: string; price?: number | null; atr?: number | null; composite?: number | null; riskAdjustedScore?: number | null }
-interface History {
+export interface Basis { symbol: string; price?: number | null; atr?: number | null; composite?: number | null; riskAdjustedScore?: number | null }
+export interface History {
   now: Date;
   journal: DecisionRecord[];
   calls: Array<{ id: string; at: string; value: ToolCallRow }>;
@@ -221,7 +221,33 @@ function earningsAround(h: History, symbol: string, at: string): { before?: stri
  */
 export function standingDecision(h: History, current: Basis): StandingCheck | null {
   const earlier = earlierDecision(h, current.symbol);
-  if (!earlier) return null;
+  return earlier ? changesSince(h, current, earlier) : null;
+}
+
+/** The tool calls a standing check reads, for a reader outside any trader request (the assistant). */
+export function standingHistory(now: Date = new Date()): History {
+  return { now, requestId: '', journal: [], calls: listRecords<ToolCallRow>('tool-calls', { days: 1, where: r => HISTORY_TOOLS.includes(r.name) }) };
+}
+
+/** Whether this journalled decision still stands against `current`, by the same rules as `standingDecision`. */
+export function recordStanding(h: History, r: DecisionRecord, current: Basis): StandingCheck {
+  return changesSince(h, current, { at: r.at, decision: r.reviewDecision ?? r.kind, id: r.id, price: r.intendedPrice ?? r.price ?? null, requestId: r.requestId });
+}
+
+/** The scan row the trader read for `symbol` in request `requestId`, at or before `at` (latest such read). */
+export function scanRowInRequest(requestId: string, symbol: string, at: string): ScanRow | null {
+  let best: { at: string; row: ScanRow } | null = null;
+  for (const c of tradersCalls(requestId, ['get_watchlist_scan'])) {
+    if (callAt(c) > at) continue;
+    const row = parse<{ rows?: ScanRow[] }>(c.value.result)?.rows?.find(x => x.symbol && sameSymbol(x.symbol, symbol));
+    if (row && (!best || callAt(c) >= best.at)) best = { at: callAt(c), row };
+  }
+  return best?.row ?? null;
+}
+export const scanComposite = (r: ScanRow) => composite(r);
+
+/** What changed for `current` since `earlier` (price, scores, news, research, earnings, time). */
+function changesSince(h: History, current: Basis, earlier: EarlierDecision): StandingCheck {
   const changed: string[] = [];
   const age = h.now.getTime() - Date.parse(earlier.at);
   if (etDate(new Date(earlier.at)) !== etDate(h.now)) changed.push('a new trading day');

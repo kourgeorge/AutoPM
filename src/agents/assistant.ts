@@ -34,12 +34,13 @@ import { toolKind } from '../tools/toolKinds';
 import { CHART_TOOL_DEFINITIONS, executeChartTool } from '../tools/chartTools';
 import type { ChatMessage, ToolDefinition } from '../core/types';
 import { DECISION_REVIEW_TOOL, toolGetDecisionReview } from '../review/decisionReview';
+import { decisionLookupInput, withDecisionLookup } from '../tools/decisionLookupTool';
 import { TRADER_PROFILE_TOOL, toolGetTraderProfile } from '../review/traderProfile';
 import { PROPOSE_POLICY_CHANGES_TOOL, toolProposePolicyChanges } from '../review/policyDryRun';
 
 /** Read helpers and action/relay tools owned by the assistant. */
 const ASSISTANT_OWN_TOOLS: ToolDefinition[] = [
-  DECISION_REVIEW_TOOL as ToolDefinition,
+  withDecisionLookup(DECISION_REVIEW_TOOL as ToolDefinition),
   TRADER_PROFILE_TOOL as ToolDefinition,
   PROPOSE_POLICY_CHANGES_TOOL as ToolDefinition,
   {
@@ -393,6 +394,8 @@ export class AssistantAgent {
     }
 
     if (name === 'get_decision_review') {
+      const lookup = decisionLookupInput(input);
+      if (lookup) return executeTraderTool('get_journal', lookup);
       try { return toolGetDecisionReview(input); } catch (err: any) { return JSON.stringify({ error: err.message }); }
     }
 
