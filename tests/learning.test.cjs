@@ -572,3 +572,53 @@ test('cutting a mostly-zero signal from 1 to 0 raises the entry pass share and t
   assert.equal(loop.gateShift(sc, [1, 1, 1], [1, 1, 0.95], names, min).held, false);
   assert.equal(loop.gateShift(sc, [1, 1, 1], [1, 1, 1], names, min), null);
 });
+
+// 10 stocks a day for 5 days; `row(s)` gives one stock's scores, one per name.
+const gateGrid = (names, row) => ({ names, points: Array.from({ length: 5 }, (_, d) => {
+  const scores = [], fwd = [];
+  for (let s = 0; s < 10; s++) { scores.push(...row(s)); fwd.push(0.01); }
+  return { date: '2026-01-0' + (d + 1), daily: true, up: null, scores, fwd };
+}) });
+
+test('the gate check reads only what the buy gate reads: a mean-reversion weight cannot move it', () => {
+  const loop = from('learning/loop');
+  const names = ['EMA Momentum', 'Trend Strength', 'Z-Score Reversion'];
+  const sc = gateGrid(names, s => [0.3 + s * 0.001, 0.3, -0.3]);
+  // The live gate never sees Z-Score Reversion, so every stock-day passes with or without it.
+  assert.equal(evaluate.passShare(sc, { 'Z-Score Reversion': 1 }, 0.25), 1);
+  assert.equal(evaluate.passShare(sc, { 'Z-Score Reversion': 0 }, 0.25), 1);
+  assert.equal(loop.gateShift(sc, [1, 1, 1], [1, 1, 0], names, 0.25), null);
+  assert.equal(evaluate.inEntryGate('Contrarian RSI'), false);
+  assert.equal(evaluate.inEntryGate('Monthly Reversal'), false);
+  assert.equal(evaluate.inEntryGate('MACD'), true);
+  assert.equal(evaluate.inEntryGate('Learned: x'), true);
+});
+
+test('a trend-weight step that lifts many stock-days over the threshold is held', () => {
+  const loop = from('learning/loop');
+  const names = ['EMA Momentum', 'Trend Strength', 'Z-Score Reversion'];
+  // EMA Momentum high, Trend Strength low: cutting Trend Strength lifts the gate composite.
+  const sc = gateGrid(names, s => [0.3 + s * 0.02, 0.1, -0.9]);
+  const g = loop.gateShift(sc, [1, 1, 1], [1, 0.2, 1], names, 0.25);
+  assert.ok(g.after > g.before, `${g.after} should be above ${g.before}`);
+  assert.equal(g.held, true);
+});
+
+test('promoting a learned signal that pushes many stock-days over the threshold is held, centred by its scale', () => {
+  const loop = from('learning/loop');
+  const built = gateGrid(['EMA Momentum', 'Z-Score Reversion'], s => [0.1 + s * 0.02, 0]);
+  const learned = gateGrid(['Learned: high'], s => [5 + s]);   // raw scale: 5..14
+  const sc = evaluate.joinScored([{ scored: built, k: 0 }, { scored: built, k: 1 }, { scored: learned, k: 0 }]);
+  assert.deepEqual(sc.names, ['EMA Momentum', 'Z-Score Reversion', 'Learned: high']);
+  assert.deepEqual(sc.points[0].scores.slice(0, 6), [0.1, 0, 5, 0.1 + 0.02, 0, 6]);
+  const names = sc.names, scales = { 'Learned: high': { median: 5, spread: 1 } };
+  // Not active before (weight 0), enters at 0.5: centred scores 0..1 lift many stock-days.
+  const g = loop.gateShift(sc, [1, 1, 0], [1, 1, 0.5], names, 0.25, scales);
+  assert.ok(g.after > g.before, `${g.after} should be above ${g.before}`);
+  assert.equal(g.held, true);
+  assert.match(g.text, /held/);
+  assert.equal(g.before, 0.2);
+  assert.equal(g.after, 0.8, 'centred: the two lowest stocks still miss');
+  // Without its scale the raw 5..14 would lift every stock-day: the scale is what live uses.
+  assert.equal(loop.gateShift(sc, [1, 1, 0], [1, 1, 0.5], names, 0.25).after, 1);
+});

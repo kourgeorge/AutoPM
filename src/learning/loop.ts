@@ -30,7 +30,9 @@ import { getPolicy } from '../policy/load';
 import type { ToolDefinition } from '../core/types';
 import { LEARNING_ETFS, LEARNING_UNIVERSE, loadUniverse } from './history';
 import { computeOutcomes, pnlAfterCosts, type TradeOutcome } from '../review/ledger';
-import { buildUniverse, passShare, rankCorrelation, recentStats, report, requiredT, scoreBuiltIns, scoreScale, scoreSignals, similarity, HORIZON, MIN_STOCKS, type SignalReport, type PeriodStats, type Scored, type Universe } from './evaluate';
+import { getCachedRegime } from '../macro/regime';
+import { resolveCompositeMin } from '../collect/tickerMetrics';
+import { buildUniverse, inEntryGate, joinScored, passShare,rankCorrelation, recentStats, report, requiredT, scoreBuiltIns, scoreScale, scoreSignals, similarity, HORIZON, MIN_STOCKS, type SignalReport, type PeriodStats, type Scored, type Universe } from './evaluate';
 import { compileSignal, checkCode, WINDOW } from './sandbox';
 import { LEARNED_PREFIX, SandboxedSignal, type ScoreScale } from '../signals/sandboxed';
 
@@ -167,17 +169,21 @@ function etfDisagrees(main: number | null, etf: number | null): string | null {
 /** The most the share of stock-days passing compositeMin may change (relative) in one run. */
 export const GATE_MAX_SHIFT = 0.2;
 /**
- * How the built-in weight step moves the entry gate: the share of last-year stock-days with a
- * composite at least `min`, under the old and the new weights. `held` when it moved by more
- * than GATE_MAX_SHIFT. Null when nothing moved or there is nothing to measure.
+ * How a weight step moves the buy gate: the share of last-year stock-days whose gate composite
+ * (trend built-ins plus active learned signals, see `inEntryGate`) is at least `min`, under the
+ * old and the new weights. A learned signal not active before has old weight 0; one in `scales`
+ * is centred as live. `held` when the share moved by more than GATE_MAX_SHIFT (relative). Null
+ * when no gate signal's weight changed (a mean-reversion-only change cannot move the gate) or
+ * there is nothing to measure.
  */
-export function gateShift(sc: Scored, oldW: number[], newW: number[], names: string[], min: number): { before: number; after: number; held: boolean; text: string } | null {
+export function gateShift(sc: Scored, oldW: number[], newW: number[], names: string[], min: number, scales: Record<string, ScoreScale> = {}): { before: number; after: number; held: boolean; text: string } | null {
+  if (names.every((n, i) => !inEntryGate(n) || oldW[i] === newW[i])) return null;
   const mk = (ws: number[]) => Object.fromEntries(names.map((n, i) => [n, ws[i]]));
-  const before = passShare(sc, mk(oldW), min), after = passShare(sc, mk(newW), min);
-  if (before === null || after === null || oldW.every((w, i) => w === newW[i])) return null;
+  const before = passShare(sc, mk(oldW), min, scales), after = passShare(sc, mk(newW), min, scales);
+  if (before === null || after === null) return null;
   const rel = Math.abs(after - before) / Math.max(before, 0.01), held = rel > GATE_MAX_SHIFT;
   const pct = (x: number) => `${(x * 100).toFixed(1)}%`;
-  return { before, after, held, text: `entry gate: ${pct(before)} of last-year stock-days reached compositeMin ${min} under the old weights, ${pct(after)} under the new${held ? `; that is more than ${GATE_MAX_SHIFT * 100}% apart, so the built-in weight step was held` : ''}` };
+  return { before, after, held, text: `entry gate: ${pct(before)} of last-year stock-days had a trend composite reaching compositeMin ${min} under the old weights, ${pct(after)} under the new${held ? `; that is more than ${GATE_MAX_SHIFT * 100}% apart, so the weight step was held` : ''}` };
 }
 function step(from: number, to: number): number {
   return round2(from + clamp(to - from, -MAX_STEP, MAX_STEP));
@@ -333,23 +339,43 @@ export async function runLearning(opts: { propose?: boolean; refresh?: boolean; 
     }
     setWeight(r.name, before, proposed, why, r.periods.exam);
   }
-  // The entry gate must not drift: if the new built-in weights change how many stock-days
-  // reach compositeMin by more than GATE_MAX_SHIFT (relative), the whole step is held.
-  const gate = gateShift(builtScored, builtIns.map(r => prev?.weights?.[r.name] ?? 1), builtIns.map(r => weights[r.name]), builtIns.map(r => r.name), policy.strategy.compositeMin);
-  if (gate) {
-    changes.push(gate.text);
-    if (gate.held) for (const r of builtIns) {
-      const before = prev?.weights?.[r.name] ?? 1, row = rows.find(x => x.name === r.name)!;
-      weights[r.name] = before; row.after = before; row.reason += '; step held: it would move the entry gate too much';
-    }
-  }
   const active = all.filter(c => c.status === 'active');
+  const entering = new Set<string>();   // learned signals with no weight yet: newly promoted
   for (const c of active) {
     const key = LEARNED_PREFIX + c.name, live = c.report!.recentLive ?? { ...c.report!.periods.live, days: 0 };
     const t = live.days >= 20 ? targetWeight({ ...c.report!, periods: { ...c.report!.periods, exam: live } }, null) : { target: 0.5, why: `only ${live.days} live days since it became active; starts at 0.5` };
     const before = prev?.weights?.[key];
-    if (before === undefined) { weights[key] = 0.5; rows.push({ name: key, ic: live.meanIC, t: live.tStat, before: 0.5, after: 0.5, reason: 'newly active; starts at 0.5' }); }
+    if (before === undefined) { entering.add(key); weights[key] = 0.5; rows.push({ name: key, ic: live.meanIC, t: live.tStat, before: 0.5, after: 0.5, reason: 'newly active; starts at 0.5' }); }
     else setWeight(key, before, step(before, t.target), t.why, live);
+  }
+  // The entry gate must not drift. Measured on what the live buy gate reads: the trend
+  // built-ins plus the active learned signals (centred with their scales), against the
+  // regime's compositeMin from the cache, as `technical.ts` resolves it. If the new weights
+  // (built-in steps, learned steps, a newly promoted signal entering) change how many stock-days
+  // reach it by more than GATE_MAX_SHIFT (relative), the whole step is held: every weight stays
+  // where it was, and a newly promoted signal enters at 0 and grows one step per run from there.
+  const gateLearned = active.filter(c => learnedScored.has(c.name));
+  const gateScored = joinScored([
+    ...builtScored.names.map((name, k) => ({ scored: builtScored, k, name })).filter(p => inEntryGate(p.name)),
+    ...gateLearned.map(c => ({ scored: learnedScored.get(c.name)!, k: 0 })),
+  ]);
+  const gateNames = gateScored.names;
+  const gateScales: Record<string, ScoreScale> = Object.fromEntries(gateLearned.filter(c => c.scale).map(c => [LEARNED_PREFIX + c.name, c.scale!]));
+  const oldWeight = (n: string) => entering.has(n) ? 0 : rows.find(r => r.name === n)?.before ?? 1;
+  const gateMin = resolveCompositeMin(policy, getCachedRegime()?.regime);
+  const gate = gateShift(gateScored, gateNames.map(oldWeight), gateNames.map(n => weights[n]), gateNames, gateMin, gateScales);
+  if (gate) {
+    changes.push(gate.text);
+    if (gate.held) for (const row of rows) {
+      if (!inEntryGate(row.name)) continue;   // mean-reversion steps cannot move the buy gate
+      const before = oldWeight(row.name);
+      if (weights[row.name] === before) continue;
+      weights[row.name] = before; row.after = before;
+      if (entering.has(row.name)) {
+        row.reason += '; enters at 0: at 0.5 it would move the entry gate too much';
+        changes.push(`${row.name} enters at weight 0, not 0.5: at 0.5 it would move the entry gate too much; it can grow one step per run`);
+      } else row.reason += '; step held: it would move the entry gate too much';
+    }
   }
   for (const [name, w] of Object.entries(weights)) {
     const before = prev?.weights?.[name] ?? 1;
