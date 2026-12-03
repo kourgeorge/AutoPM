@@ -121,7 +121,8 @@ test('(c) the watchlist Score tooltip shows score × weight and today\'s minimum
     assert.equal(web.meetsMark(r), r.meetsMinimum ? '✓' : '✗');
     const tip = web.scoreTip(r, w.minimum);
     assert.match(tip, /^Score = weighted average of the trend signals/);
-    assert.match(tip, /EMA Momentum: [+-]\d\.\d\d × weight 0\.50 → /);
+    assert.match(tip, /EMA Momentum: [+-]\d\.\d\d × weight 0\.50 → [^\n]* · (fast above slow)/);
+    assert.ok(tip.split('\n').includes(r.signalSummary), 'the signal summary line is kept');
     assert.ok(tip.includes(`minimum today: ${w.minimum.label}`));
   }
   assert.equal(web.meetsMark(w.watchlist.find(r => r.symbol === 'FIXT')), '✓');
@@ -131,4 +132,21 @@ test('(c) the watchlist Score tooltip shows score × weight and today\'s minimum
   assert.equal(how.length, 6);
   assert.match(how[0], /Current weights: EMA Momentum 0\.50, Trend Strength 2\.00/);
   assert.ok(how[1].includes(w.minimum.label));
+});
+
+test('an entry whose order never filled is not shown as bought, and step 6 keeps a full stop before "still stands"', () => {
+  const { decisionPath, scoreBreakdown } = require('../src/collect/tickerMetrics');
+  const breakdown = scoreBreakdown(signals, { compositeMin: 0.2, rsiEntryMin: 40, regime: 'expansion' });
+  const quote = { price: 100, source: 'tick', stale: false };
+  const at = new Date().toISOString();
+  const path = d => decisionPath({ symbol: 'ZZZ', breakdown, rsi: 61, reversal, quote, latestDecision: d });
+  const expired = path({ decision: { at, kind: 'entry', decision: 'entry', reason: 'Buying ZZZ on breakout.', executed: false, orderStatus: 'expired' }, stillStands: true });
+  assert.equal(expired.steps[5].result, 'fail');
+  assert.match(expired.steps[5].text, /^Tried to buy it but the order did not fill \(expired\) at /);
+  assert.doesNotMatch(expired.summary, /bought it/);
+  const open = path({ decision: { at, kind: 'entry', decision: 'entry', reason: 'Buying.', executed: false, orderStatus: 'executing' }, stillStands: true });
+  assert.match(open.steps[5].text, /has not filled yet \(executing\)/);
+  const filled = path({ decision: { at, kind: 'entry', decision: 'entry', reason: 'buy it', executed: true }, stillStands: false });
+  assert.equal(filled.steps[5].result, 'pass');
+  assert.match(filled.steps[5].text, /: buy it\. No longer stands\.$/);
 });

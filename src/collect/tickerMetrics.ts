@@ -302,7 +302,7 @@ export interface DecisionStep { step: number; title: string; result: StepResult;
 
 /** The trader's latest decision on the stock, as `latestDecisionPerSymbol` returns it. */
 export interface LatestDecision {
-  decision: { at: string; kind: string; decision: string; reason: string; basis?: Record<string, any> } | null;
+  decision: { at: string; kind: string; decision: string; reason: string; basis?: Record<string, any>; executed?: boolean; orderStatus?: string } | null;
   stillStands?: boolean;
   changedSince?: string;
   note?: string;
@@ -419,10 +419,19 @@ export function decisionPath(input: {
     decisionText = `no decision recorded by the trader for ${input.symbol}`;
     add('The trader\'s decision', 'not_checked', `No decision recorded for ${input.symbol}.`);
   } else {
-    const w = decisionWords(d.decision), when = etTimeLabel(d.at, now);
+    // An entry or exit whose order never filled (expired, cancelled, failed) did not buy or sell anything.
+    // An order still in flight (executing, submitted, unknown) is not a fill either, but has not failed yet.
+    const unfilled = (d.kind === 'entry' || d.kind === 'exit') && d.executed === false;
+    const verb = d.kind === 'entry' ? 'buy' : 'sell';
+    const open = /^(executing|submitted|accepted|new|pending|unknown|held)/i.test(d.orderStatus ?? '');
+    const w = !unfilled ? decisionWords(d.decision)
+      : open ? { words: `sent an order to ${verb} it that has not filled yet (${d.orderStatus})`, ok: false }
+      : { words: `tried to ${verb} it but the order did not fill (${d.orderStatus ?? 'no fill recorded'})`, ok: false };
+    const when = etTimeLabel(d.at, now);
     const stands = input.latestDecision?.stillStands ? 'This decision still stands.' : `No longer stands${input.latestDecision?.changedSince ? `: ${input.latestDecision.changedSince}` : ''}.`;
     decisionText = `the trader ${w.words} at ${when}: ${d.reason}`;
-    add('The trader\'s decision', w.ok ? 'pass' : 'fail', `${w.words.charAt(0).toUpperCase() + w.words.slice(1)} at ${when}: ${d.reason} ${stands}`);
+    const stop = /[.!?]$/.test(d.reason.trim()) ? '' : '.';
+    add('The trader\'s decision', w.ok ? 'pass' : 'fail', `${w.words.charAt(0).toUpperCase() + w.words.slice(1)} at ${when}: ${d.reason}${stop} ${stands}`);
   }
 
   let summary: string;

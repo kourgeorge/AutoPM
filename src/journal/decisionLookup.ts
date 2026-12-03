@@ -42,7 +42,10 @@ export function decisionBasis(r: DecisionRecord): Record<string, unknown> {
 export function decisionItem(r: DecisionRecord): Record<string, unknown> {
   const basis = decisionBasis(r);
   return { at: r.at, symbol: r.symbol, kind: r.kind, decision: r.reviewDecision ?? r.kind, actor: r.actor,
-    reason: r.rationale, ...(Object.keys(basis).length ? { basis } : {}), id: r.id };
+    reason: r.rationale, ...(Object.keys(basis).length ? { basis } : {}), id: r.id,
+    // Whether an entry/exit order actually filled: an entry row stays with executed:false and an
+    // orderStatus (expired, cancelled, failed) when the order never went through.
+    ...(r.kind === 'entry' || r.kind === 'exit' ? { executed: r.executed, ...(r.orderStatus ? { orderStatus: r.orderStatus } : {}) } : {}) };
 }
 
 /** The stock's numbers now, from the last tick: price, ATR, and the trend composite when the tick has it. */

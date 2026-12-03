@@ -729,8 +729,9 @@ function decisionStepLines(path) {
 /** The watchlist Score tooltip: each signal's score × weight and its share, the Score, today's minimum. */
 function scoreTip(row, minimum) {
   const lines = ['Score = weighted average of the trend signals (score × weight ÷ total weight)'];
+  if (row?.signalSummary) lines.push(row.signalSummary);
   for (const s of row?.scoreBreakdown?.signals || [])
-    lines.push(`${s.name}${s.learned ? ' (learned)' : ''}: ${signedScore(s.score)} × weight ${Number(s.weight).toFixed(2)} → ${signedScore(s.contribution, 3)}`);
+    lines.push(`${s.name}${s.learned ? ' (learned)' : ''}: ${signedScore(s.score)} × weight ${Number(s.weight).toFixed(2)} → ${signedScore(s.contribution, 3)}${s.detail ? ` · ${s.detail}` : ''}`);
   lines.push(row?.composite == null ? 'Score: not scored' : `Score: ${signedScore(row.composite)}`);
   if (minimum) lines.push(`minimum today: ${minimum.label}`);
   if (row?.meetsMinimum != null) lines.push(row.meetsMinimum ? '✓ meets today\'s minimum' : '✗ below today\'s minimum');
