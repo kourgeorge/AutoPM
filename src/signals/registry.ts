@@ -16,6 +16,9 @@ import { Signal, SignalContext, type SignalFamily, type SignalScore } from './si
 import { TREND_SIGNALS } from './builtin/trend';
 import { MEAN_REVERSION_SIGNALS } from './builtin/meanReversion';
 import { SandboxedSignal } from './sandboxed';
+// Circular with strategy/signals (which imports this file); safe because both only call the
+// other's functions at run time, never at load time.
+import { weightedComposite } from '../strategy/signals';
 
 export const BUILT_IN_SIGNALS: readonly Signal[] = [...TREND_SIGNALS, ...MEAN_REVERSION_SIGNALS];
 
@@ -85,15 +88,11 @@ export function signalWeights(setup?: SignalSetup): (name: string) => number {
 }
 
 /**
- * Score one family with an explicit setup and return the weighted composite, the same
- * arithmetic as `signalTally` in `strategy/signals.ts` (rounded to 3 places, null when nothing
- * was scored) but without reading the live files.
+ * Score one family with an explicit setup and return its `weightedComposite` (null when
+ * nothing was scored), without reading the live files.
  */
 export function compositeWith(family: SignalFamily, bars: readonly Bar[], policy: Policy, setup: SignalSetup): number | null {
   const scores = scoreAll(signalsIn(family, { setup }), bars, policy);
-  if (scores.length === 0) return null;
   const weight = signalWeights(setup);
-  let sum = 0, weighted = 0, total = 0;
-  for (const s of scores) { const w = weight(s.name); sum += s.score; weighted += w * s.score; total += w; }
-  return parseFloat((total > 0 ? weighted / total : sum / scores.length).toFixed(3));
+  return weightedComposite(scores.map(s => s.score), scores.map(s => weight(s.name)));
 }
