@@ -23,6 +23,20 @@ const dayOf = (r: DecisionRecord) => etDateOf(Date.parse(r.at)) ?? r.at.slice(0,
 
 interface Row { at: string; symbol: string | null; kind: string; why: string }
 
+/**
+ * Reward:risk from the levels the decision intended (entries and vetoes carry no entry plan):
+ * (target - price) / (price - stop). Null when a level is missing or the risk is not positive.
+ */
+function intendedRewardRisk(r: DecisionRecord): number | null {
+  const price = r.intendedPrice ?? r.price;
+  const stop = r.intendedStop, target = r.intendedTarget;
+  if (price == null || stop == null || target == null) return null;
+  const risk = price - stop;
+  if (!(risk > 0)) return null;
+  const ratio = (target - price) / risk;
+  return Number.isFinite(ratio) ? ratio : null;
+}
+
 export function buildPolicyDryRun(all: DecisionRecord[], proposed: ProposedValues, opts: { days?: number; now?: number } = {}) {
   const now = opts.now ?? Date.now();
   const since = opts.days != null ? now - opts.days * 86_400_000 : null;
@@ -41,9 +55,9 @@ export function buildPolicyDryRun(all: DecisionRecord[], proposed: ProposedValue
     const base = { at: r.at, symbol: r.symbol, kind: r.kind };
     if (r.kind === 'entry' && r.executed) {
       placedByDay[day] = (placedByDay[day] ?? 0) + 1;
-      const plan = r.entryPlan;
-      if (typeof rr === 'number' && plan?.rewardRisk != null && plan.rewardRisk + 1e-10 < rr) {
-        newlyRefused.push({ ...base, why: `reward:risk ${plan.rewardRisk.toFixed(2)} is below the proposed ${rr}` });
+      const ratio = r.entryPlan?.rewardRisk ?? intendedRewardRisk(r);
+      if (typeof rr === 'number' && ratio != null && ratio + 1e-10 < rr) {
+        newlyRefused.push({ ...base, why: `reward:risk ${ratio.toFixed(2)} is below the proposed ${rr}` });
       }
       continue;
     }
@@ -57,15 +71,22 @@ export function buildPolicyDryRun(all: DecisionRecord[], proposed: ProposedValue
       continue;
     }
 
-    // Reward:risk: the saved plan refused on it.
+    // Reward:risk: the saved plan refused on it, or the guard vetoed on it (no plan; use the intended levels).
+    if (typeof rr !== 'number') continue;
     const plan = r.entryPlan;
-    if (typeof rr === 'number' && plan && (plan.refusals ?? []).includes('reward_risk_too_low') && plan.rewardRisk != null) {
-      const others = plan.refusals.filter(c => c !== 'reward_risk_too_low');
-      if (plan.rewardRisk + 1e-10 >= rr && others.length === 0) {
-        wouldPass.push({ ...base, why: `reward:risk ${plan.rewardRisk.toFixed(2)} meets the proposed ${rr}` });
-      } else {
-        stillBlocked.push({ ...base, why: others.length ? `also refused on ${others.join(', ')}` : `reward:risk ${plan.rewardRisk.toFixed(2)} is still below ${rr}` });
-      }
+    let ratio: number | null = null;
+    let others: string[] = [];
+    if (plan && (plan.refusals ?? []).includes('reward_risk_too_low') && plan.rewardRisk != null) {
+      ratio = plan.rewardRisk;
+      others = plan.refusals.filter(c => c !== 'reward_risk_too_low');
+    } else if (r.vetoRule === 'reward_risk_too_low') {
+      ratio = plan?.rewardRisk ?? intendedRewardRisk(r);
+    }
+    if (ratio == null) continue;
+    if (ratio + 1e-10 >= rr && others.length === 0) {
+      wouldPass.push({ ...base, why: `reward:risk ${ratio.toFixed(2)} meets the proposed ${rr}` });
+    } else {
+      stillBlocked.push({ ...base, why: others.length ? `also refused on ${others.join(', ')}` : `reward:risk ${ratio.toFixed(2)} is still below ${rr}` });
     }
   }
 
