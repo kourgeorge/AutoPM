@@ -1,5 +1,5 @@
 import { readPositions, readOrders } from '../core/accountRead';
-import { collectPrices } from './priceSource';
+import { collectPrices, MAX_SPREAD_PCT } from './priceSource';
 import { isUsable } from './types';
 import { dailyHistory, relativeContext } from './marketContext';
 import { getFundamentals } from './fundamentals';
@@ -14,16 +14,45 @@ import { alpacaData, alpacaTimeToMs } from '../core/alpacaHttp';
 
 const message = (r: PromiseSettledResult<unknown>) => r.status === 'rejected' ? String(r.reason?.message ?? r.reason) : null;
 
+/** Said in the result itself, so a spread read from the IEX book is never taken for the market's. */
+export const IEX_QUOTE_NOTE = 'IEX-only quote: one exchange, about 2% of volume; not the market-wide spread.';
+
+/**
+ * Bid/ask for cost estimates. The account has no SIP data, so this is the IEX book only
+ * (asked for by name, not left to the subscription default). IEX's book is thin: on
+ * 2026-12-03 it showed RTX bid 192.40 / ask 215.00 (1,109 bps) at midday, and the trader
+ * declined trade after trade over spreads the real market did not have (T-123).
+ *
+ * So the result says plainly that the spread is IEX-only, and when the IEX book is wider
+ * than `MAX_SPREAD_PCT` (the same line past which priceSource stops believing a midpoint)
+ * it is not offered as an execution cost: the last trade price and its age are the cost
+ * basis instead, with the reason. A stale or missing quote still returns the error as before.
+ */
 export async function executionLiquidity(symbol: string) {
-  const res = await alpacaData.get('/v2/stocks/quotes/latest', { params: { symbols: symbol } });
-  const q = res.data?.quotes?.[symbol], time = q ? alpacaTimeToMs(String(q.t)) : NaN;
-  const age = Date.now() - time;
-  if (!q || !Number.isFinite(time) || age < -30000 || age > getPolicy().triggers.maxQuoteAgeMs || !Number.isFinite(q.bp) || !Number.isFinite(q.ap) || !(q.bp > 0) || !(q.ap >= q.bp)) {
-    return { source: 'alpaca', asOf: Number.isFinite(time) ? new Date(time).toISOString() : null, bid: null, ask: null, spreadBps: null, error: 'Fresh valid bid/ask unavailable' };
+  const res = await alpacaData.get<Record<string, any>>('/v2/stocks/snapshots', { params: { symbols: symbol, feed: 'iex' } });
+  const snap = res.data?.[symbol] ?? null, q = snap?.latestQuote, trade = snap?.latestTrade;
+  const time = q ? alpacaTimeToMs(String(q.t)) : NaN, now = Date.now(), maxAge = getPolicy().triggers.maxQuoteAgeMs;
+  const age = now - time;
+  const label = { source: 'alpaca', feed: 'iex', quoteFeed: 'iex' as const, spreadIsMarketWide: false as const, quoteNote: IEX_QUOTE_NOTE };
+  if (!q || !Number.isFinite(time) || age < -30000 || age > maxAge || !Number.isFinite(q.bp) || !Number.isFinite(q.ap) || !(q.bp > 0) || !(q.ap >= q.bp)) {
+    return { ...label, asOf: Number.isFinite(time) ? new Date(time).toISOString() : null, bid: null, ask: null, spreadBps: null, error: 'Fresh valid bid/ask unavailable' };
   }
-  return { source: 'alpaca', feed: 'subscription default', asOf: new Date(time).toISOString(), bid: q.bp, ask: q.ap,
-    bidSize: q.bs ?? null, askSize: q.as ?? null, spreadBps: (q.ap - q.bp) / ((q.ap + q.bp) / 2) * 10000,
-    caveats: ['Top-of-book size is not guaranteed executable depth. Spread estimates exclude fees, slippage and impact.'] };
+  const spreadBps = (q.ap - q.bp) / ((q.ap + q.bp) / 2) * 10000;
+  const caveats = ['Top-of-book size is not guaranteed executable depth. Spread estimates exclude fees, slippage and impact.'];
+  if (spreadBps <= MAX_SPREAD_PCT * 100) {
+    return { ...label, asOf: new Date(time).toISOString(), bid: q.bp, ask: q.ap,
+      bidSize: q.bs ?? null, askSize: q.as ?? null, spreadBps, costBasis: 'iex_quote' as const, caveats };
+  }
+  const tradeTime = trade ? alpacaTimeToMs(String(trade.t)) : NaN, tradeAge = now - tradeTime;
+  const tradeFresh = Number.isFinite(trade?.p) && trade.p > 0 && Number.isFinite(tradeTime) && tradeAge >= -30000 && tradeAge <= maxAge;
+  const why = `The IEX book is ${Math.round(spreadBps)} bps wide (bid ${q.bp} / ask ${q.ap}), wider than the ${MAX_SPREAD_PCT * 100} bps a liquid stock's book plausibly spans; that is the thin single-exchange book, not an execution cost.`;
+  return { ...label, asOf: new Date(time).toISOString(), bid: null, ask: null, spreadBps: null,
+    iexBook: { bid: q.bp, ask: q.ap, bidSize: q.bs ?? null, askSize: q.as ?? null, spreadBps, usable: false },
+    costBasis: tradeFresh ? 'last_trade' as const : 'unavailable' as const,
+    lastTrade: tradeFresh ? { price: trade.p, asOf: new Date(tradeTime).toISOString(), ageSeconds: Math.max(0, Math.round(tradeAge / 1000)) } : null,
+    costNote: tradeFresh ? `${why} Use the last trade, $${trade.p}, ${Math.max(0, Math.round(tradeAge / 1000))}s old, as the price basis.`
+      : `${why} No fresh last trade either, so the execution cost is unknown here.`,
+    caveats };
 }
 
 export function forwardGeometry(price: number | null, stop: number | null, target: number | null, atrValue: number | null) {

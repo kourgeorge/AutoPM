@@ -78,7 +78,7 @@ interface Candidate {
  * these change only how it reads a feed. Erring strict is cheap — a rejected midpoint
  * costs a high-water mark that waits for the next print, never a missed trade.
  */
-const MAX_SPREAD_PCT = 1.0;
+export const MAX_SPREAD_PCT = 1.0;
 
 /**
  * How far outside the day's traded range a midpoint may sit and still be believed.
