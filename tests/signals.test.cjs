@@ -116,3 +116,37 @@ test('promoted learned signals join the trend family and its composite', () => {
     assert.ok(!computeSignals(syntheticBars(60, 8), policy).some(s => s.name === 'Learned: Always Up'));
   } finally { storage.deleteValue('learningLive'); }
 });
+
+test('signalTally, compositeWith and passShare share one weighted-composite rule', () => {
+  const storage = from('core/storage');
+  const evaluate = from('learning/evaluate');
+  const { weightedComposite } = from('strategy/signals');
+  const bars = syntheticBars(80, 3);
+  const scored = computeSignals(bars, policy);
+  assert.ok(scored.length >= 3, 'enough signals scored to weigh');
+  const names = scored.map(s => s.name);
+  // passShare sees one stock-day with an extra signal that gave no score (null).
+  const sc = { names: [...names, 'No Score'], points: [{ date: '2026-01-02', daily: true, up: null, scores: [...scored.map(s => s.score), null], fwd: [0] }] };
+  const cases = {
+    mixed: Object.fromEntries(names.map((n, i) => [n, i + 0.5])),
+    allZero: Object.fromEntries(names.map(n => [n, 0])),
+    invalid: Object.fromEntries(names.map((n, i) => [n, i === 0 ? -2 : i === 1 ? 'x' : 0])),
+    empty: {},
+  };
+  try {
+    for (const [label, weights] of Object.entries(cases)) {
+      storage.saveValue('learningLive', { at: '', weights, active: [] });
+      const live = signalTally(computeSignals(bars, policy)).composite;
+      const backtest = registry.compositeWith('trend', bars, policy, { weights, learned: [] });
+      assert.equal(backtest, live, `${label}: backtest equals live`);
+      assert.equal(evaluate.passShare(sc, weights, live), 1, `${label}: passShare composite reaches ${live}`);
+      assert.equal(evaluate.passShare(sc, weights, live + 0.0005), 0, `${label}: and not above it`);
+    }
+  } finally { storage.deleteValue('learningLive'); }
+  // All weights zero: plain mean. No scores: null.
+  assert.equal(weightedComposite([0.2, 0.4], [0, 0]), 0.3);
+  assert.equal(weightedComposite([0.2, 0.4], [1, 3]), 0.35);
+  assert.equal(weightedComposite([], []), null);
+  assert.equal(signalTally([]).composite, null);
+  assert.equal(evaluate.passShare({ names: ['A'], points: [{ date: 'd', daily: true, up: null, scores: [null], fwd: [0] }] }, {}, 0), null);
+});
