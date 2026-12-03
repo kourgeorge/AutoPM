@@ -93,7 +93,7 @@ test('closed, and an unreadable calendar, refuse both entries and exits', async 
   state.openPositionSnapshot({ symbol: 'AAPL', entryPrice: 100, stopLevel: 95 });
   await assert.rejects(() => orders.validateExit('AAPL'), err => err.rule === 'market_closed'
     && !/deferred/.test(err.message) && /Nothing was sent or queued/.test(err.message)
-    && /Trading opens \w{3} \d{4}-\d\d-\d\d 04:00 ET/.test(err.message) && /protection stays at the broker/.test(err.message));
+    && /(Trading opens|App trading resumes) \w{3} \d{4}-\d\d-\d\d 04:00 ET/.test(err.message) && /protection stays at the broker/.test(err.message));
   broker.marketSession = async () => { throw new Error('calendar down'); };
   await assert.rejects(() => orders.validateExit('AAPL'), err => err.rule === 'market_closed' && /calendar down/.test(err.message));
 });
@@ -398,11 +398,13 @@ test('IBKR clock fallback and marketSession agree on the session boundaries', ()
 
 test('closed-market status names the 04:00 extended start and the 09:30 regular open, same as the refusal', async () => {
   const { marketCountdown, nextOpenLabel } = require('../src/core/time');
-  // Tuesday 2026-11-24 02:00 ET (EST, UTC-5) → today at 04:00, in 2h.
+  // Tuesday 2026-11-24 02:00 ET (EST, UTC-5) → today at 04:00, in 2h. That is the night session.
   const tue = new Date('2026-11-24T07:00:00Z');
   const closedTue = marketCountdown('closed', tue);
   assert.equal(closedTue.minutesUntilChange, 120);
-  assert.match(closedTue.countdownText, /^Extended hours open Tue 2026-11-24 04:00 ET \(in 2h 0m\); regular open 09:30 ET/);
+  assert.match(closedTue.countdownText, /^Night session \(21:00–04:00 ET\): the market trades, this app does not\. App trading resumes Tue 2026-11-24 04:00 ET \(in 2h 0m\); regular open 09:30 ET/);
+  // Told it is not the night (e.g. the calendar says a holiday follows), it is plain closed.
+  assert.match(marketCountdown('closed', tue, { night: false }).countdownText, /^Extended hours open Tue 2026-11-24 04:00 ET \(in 2h 0m\); regular open 09:30 ET/);
   assert.match(closedTue.changeLabel, /Tue 2026-11-24 04:00 ET.*09:30 ET/);
   // Saturday 2026-11-28 12:00 ET → Monday 2026-11-30 04:00, in 40h.
   const sat = new Date('2026-11-28T17:00:00Z');
@@ -434,7 +436,10 @@ test('closed-market status names the 04:00 extended start and the 09:30 regular 
   broker.marketSession = async () => 'closed';
   try {
     const snap = await traderTools.getMarketStatusSnapshot();
-    assert.match(snap.countdownText, /Extended hours open \w{3} \d{4}-\d{2}-\d{2} 04:00 ET \(in .*\); regular open 09:30 ET/);
+    assert.equal(typeof snap.night, 'boolean');
+    assert.match(snap.countdownText, snap.night
+      ? /^Night session .* App trading resumes \w{3} \d{4}-\d{2}-\d{2} 04:00 ET \(in .*\); regular open 09:30 ET/
+      : /Extended hours open \w{3} \d{4}-\d{2}-\d{2} 04:00 ET \(in .*\); regular open 09:30 ET/);
   } finally { broker.marketSession = original; }
 });
 
@@ -447,4 +452,51 @@ test('get_market_status during extended hours says orders can trade, never that 
   assert.ok(!('isOpen' in snap), 'no regular-only isOpen flag that reads as "closed" in extended hours');
   assert.equal(typeof snap.countdownText, 'string');
   assert.doesNotMatch(raw, /"session":"closed"|"isOpen":false|market (is )?closed/i);
+});
+
+test('night session flag: Sun–Thu 21:00–04:00 ET, not the 20:00 pause, not the weekend, not before a holiday', async () => {
+  const { nightSession, marketSession } = require('../src/core/time');
+  const clock = null; // clock only, no calendar
+  // EST (UTC-5) in December 2026.
+  assert.equal(nightSession(new Date('2026-12-08T03:00:00Z'), clock), true);   // Mon 22:00 ET
+  assert.equal(nightSession(new Date('2026-12-08T01:30:00Z'), clock), false);  // Mon 20:30 ET, exchange pause
+  assert.equal(nightSession(new Date('2026-12-12T03:00:00Z'), clock), false);  // Fri 22:00 ET
+  assert.equal(nightSession(new Date('2026-12-13T07:00:00Z'), clock), false);  // Sat 02:00 ET
+  assert.equal(nightSession(new Date('2026-12-07T02:30:00Z'), clock), true);   // Sun 21:30 ET
+  assert.equal(nightSession(new Date('2026-12-08T08:30:00Z'), clock), true);   // Tue 03:30 ET
+  assert.equal(nightSession(new Date('2026-12-08T09:00:00Z'), clock), false);  // Tue 04:00 ET, premarket
+  assert.equal(nightSession(new Date('2026-12-08T15:00:00Z'), clock), false);  // Tue 10:00 ET
+  // The trading session itself stays closed: no new MarketSession value at night.
+  assert.equal(marketSession(new Date('2026-12-08T03:00:00Z')), 'closed');
+  // Before a holiday (Christmas, Fri 2026-12-25): Thu 22:00 ET has no night session.
+  const noXmas = date => date !== '2026-12-25';
+  assert.equal(nightSession(new Date('2026-12-25T03:00:00Z'), noXmas), false); // Thu 22:00 ET
+  assert.equal(nightSession(new Date('2026-12-25T08:00:00Z'), noXmas), false); // Fri 03:00 ET
+  assert.equal(nightSession(new Date('2026-12-24T03:00:00Z'), noXmas), true);  // Wed 22:00 ET
+
+  // The default lookup is the fetched calendar: a missing row the night leads into = holiday.
+  const http = require('../src/core/alpacaHttp');
+  const get = http.alpacaTrading.get;
+  let asked = null;
+  http.alpacaTrading.get = async (_url, opts) => { asked = opts.params; return { data: [
+    { date: '2026-12-23', open: '09:30', close: '16:00', session_open: '0400', session_close: '2000' },
+    { date: '2026-12-24', open: '09:30', close: '13:00', session_open: '0400', session_close: '1700' },
+    { date: '2026-12-28', open: '09:30', close: '16:00', session_open: '0400', session_close: '2000' },
+  ] }; };
+  try {
+    calendar.resetCalendarCache();
+    const thu22 = new Date('2026-12-25T03:00:00Z');
+    assert.equal(nightSession(thu22), true, 'clock rule before the calendar is read');
+    await calendar.venueSession(thu22);
+    assert.equal(asked.end, '2026-12-31', 'the calendar is read a week ahead');
+    assert.equal(nightSession(thu22), false, 'Christmas is absent from the calendar');
+    assert.equal(nightSession(new Date('2026-12-24T03:00:00Z')), true, 'Wed 22:00 ET leads into the 24th');
+  } finally { http.alpacaTrading.get = get; calendar.resetCalendarCache(); }
+});
+
+test('the trader rules name the night session and the stop/night risk', () => {
+  const { runtimeContract } = require('../src/agents/runtimeContract');
+  const text = runtimeContract(new Date('2026-12-08T15:00:00Z'));
+  assert.match(text, /night session \(Sun–Thu 21:00–04:00 ET\); this app does not trade it/);
+  assert.match(text, /Broker stops only fire 09:30–16:00 ET and night moves show up at 04:00 or 09:30, so decide exposure before 20:00/);
 });

@@ -49,7 +49,7 @@ test('/api/status market counts extended hours as trading and the badge says Ext
     ui.setVenueSession('closed'); // holiday
     ({body}=await request('/api/status'));
     assert.equal(body.market.open,false);
-    assert.equal(body.market.label,'Market closed');
+    assert.match(body.market.label,/^(Market closed|Night session: market trades, this app does not)/);
     ui.setVenueSession(null);
     ({body}=await request('/api/status'));
     assert.equal(body.market.open,null,'unknown broker session');

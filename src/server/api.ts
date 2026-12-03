@@ -21,7 +21,7 @@ import { collectBars } from '../collect/barSource';
 import { isPresent } from '../collect/types';
 import { getAnalystRaw, type Timeframe } from '../collect/yahoo';
 import type { VenueSession } from '../collect/marketCalendar';
-import { badgeSession, type MarketSession } from '../core/time';
+import { badgeSession, nightSession, type MarketSession } from '../core/time';
 import { getFundamentals } from '../collect/fundamentals';
 import { mapAnalystView, resolveCompositeMin, resolveRsiEntryMin, tickerMetrics, type AnalystView } from '../collect/tickerMetrics';
 import { getCachedRegime } from '../macro/regime';
@@ -267,11 +267,11 @@ export async function readAppEndpoint(pathAndQuery: string): Promise<unknown> {
  * and the terminal badge always agree. `venue` is the broker's session (null when unknown);
  * `session` is the tick's clock guess.
  */
-export function marketLabel(venue: VenueSession | null, session: string | null): string {
-  const badge = badgeSession(venue, session as MarketSession | null);
+export function marketLabel(venue: VenueSession | null, session: string | null, now: Date = new Date()): string {
+  const badge = badgeSession(venue, session as MarketSession | null, now);
   if (badge === 'open') return 'Market open';
   if (badge === 'premarket' || badge === 'afterhours') return 'Extended hours';
-  if (badge === 'closed') return 'Market closed';
+  if (badge === 'closed') return nightSession(now) ? 'Night session: market trades, this app does not (resumes 04:00 ET)' : 'Market closed';
   return 'Market session unavailable';
 }
 
@@ -326,7 +326,7 @@ function buildRoutes({ ui, trader, messageService }: ApiServerDeps, equityHistor
       assistant: { lane: snap.assistantLane },
       researcher: researchStatus(),
       handoffs: recentHandoffs(),
-      market: { open: snap.venueSession ? snap.venueSession !== 'closed' : null, session: tick?.session ?? null, label: marketLabel(snap.venueSession, tick?.session ?? null) },
+      market: { open: snap.venueSession ? snap.venueSession !== 'closed' : null, session: tick?.session ?? null, night: nightSession(), label: marketLabel(snap.venueSession, tick?.session ?? null) },
       account: tick?.account ?? null,
       portfolio: tick?.portfolio ?? null,
       positionCount: tick && !tick.positionsStale ? Object.keys(tick.positions).length : null,

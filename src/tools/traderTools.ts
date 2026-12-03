@@ -18,7 +18,7 @@ import {
 // Only the reporting predicate remains here. The rules that *refuse* an order moved below
 // the decision maker, into `enterPosition`, where a second caller cannot skip them.
 import { dailyLossStatus } from '../strategy/riskManager';
-import { etNow, marketCountdown } from '../core/time';
+import { etNow, marketCountdown, nightSession } from '../core/time';
 import { todaySessionTimes } from '../collect/marketCalendar';
 import { ackEvent, getPendingEvents, type AckDisposition } from '../features/eventBus';
 import { automationLevel } from '../core/automation';
@@ -101,7 +101,7 @@ export const TRADER_TOOL_DEFINITIONS: ToolDefinition[] = [
   }, required: [] } },
   {
     name: 'get_market_status',
-    description: 'Get current market status: session (regular, extended or closed), ET time, and minutes until the next regular open or close. Entries and exits can trade in the extended session as well as regular hours.',
+    description: 'Get current market status: session (regular, extended or closed), night (true while the exchanges trade their 21:00–04:00 ET night session, which this app does not trade; session stays closed), ET time, and minutes until the next change. Entries and exits can trade in the extended session as well as regular hours.',
     input_schema: { type: 'object', properties: {}, required: [] },
   },
   {
@@ -521,6 +521,11 @@ export interface MarketStatusSnapshot {
    * 04:00–09:30 / 16:00–20:00 ET, limit orders only); only `closed` refuses orders.
    */
   session: 'regular' | 'extended' | 'closed';
+  /**
+   * The exchanges' night session (Sun–Thu 21:00–04:00 ET) is running: the market trades,
+   * this app does not — `session` stays `closed`.
+   */
+  night: boolean;
   etTime: string;
   utcTime: string;
   isWeekend: boolean;
@@ -539,10 +544,12 @@ export async function getMarketStatusSnapshot(): Promise<MarketStatusSnapshot> {
   const now = new Date();
   const { day, timeStr } = etNow(now);
   const isWeekend = day === 0 || day === 6;
-  const { minutesUntilChange, changeLabel, countdownText } = marketCountdown(session, now, await todaySessionTimes(now));
+  const night = session === 'closed' && nightSession(now);
+  const { minutesUntilChange, changeLabel, countdownText } = marketCountdown(session, now, { ...await todaySessionTimes(now), night });
 
   return {
     session,
+    night,
     etTime: timeStr,
     utcTime: now.toISOString(),
     isWeekend,
