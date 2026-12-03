@@ -11,7 +11,7 @@
  *   short history   fewer than minBars bars gives a plain "insufficient data" reading
  *   odd data        flat prices, zero volume, gaps and spikes do not crash it
  *   well described  it has an id, name, family and a one-sentence description
- *   live speed      one score takes well under a millisecond on average
+ *   live speed      one warm score stays within SPEED_BUDGET_MS (best of several rounds)
  *
  * Peeking at the future needs no check: a signal is only ever handed bars up to the day
  * being scored (`SignalContext`, and `learning/evaluate.ts` slices the same way), so there is
@@ -41,6 +41,34 @@ export function syntheticBars(n: number, seed = 1, opts: { drift?: number; vol?:
     out.push({ t: new Date(start + i * 86_400_000).toISOString(), o: open, h: hi, l: lo, c: price, v: opts.zeroVolume ? 0 : Math.round(1e6 * (0.5 + rand())) });
   }
   return out;
+}
+
+/** Most time one score may take, in milliseconds (best of several warm rounds). */
+export const SPEED_BUDGET_MS = { builtIn: 5, learned: 20 } as const;
+
+/**
+ * Average ms per call of the fastest of several timed rounds, after untimed warm-up calls.
+ * To keep a slow signal from making the check itself slow, warm-up stops after ~200 ms and a
+ * round stops once (after a few calls) its average is already over `stopAbove`; the next
+ * round still gets its chance, so one round hit by machine load does not decide the result.
+ */
+export function bestMsPerScore(run: () => unknown, stopAbove = Infinity, opts: { warmup?: number; rounds?: number; perRound?: number } = {}): number {
+  const warmup = opts.warmup ?? 50, rounds = opts.rounds ?? 5, perRound = opts.perRound ?? 60;
+  const elapsedMs = (from: bigint) => Number(process.hrtime.bigint() - from) / 1e6;
+  const warmStart = process.hrtime.bigint();
+  for (let k = 0; k < warmup && elapsedMs(warmStart) < 200; k++) run();
+  let best = Infinity;
+  for (let r = 0; r < rounds; r++) {
+    const t0 = process.hrtime.bigint();
+    let k = 0;
+    while (k < perRound) {
+      run(); k++;
+      if (k >= 3 && elapsedMs(t0) / k > stopAbove) break;
+    }
+    best = Math.min(best, elapsedMs(t0) / k);
+    if (best <= stopAbove / 10) break; // clearly fast: no need for more rounds
+  }
+  return best;
 }
 
 export function checkSignal(signal: Signal, policy: Policy): CheckResult {
@@ -80,11 +108,13 @@ export function checkSignal(signal: Signal, policy: Policy): CheckResult {
     if (signal.origin === 'built-in' && (!short || short.score !== 0)) fail('short history', `with ${signal.minBars - 1} bars expected score 0, got ${JSON.stringify(short)}`);
   }
 
+  // Speed: warm up first (the first cold scores mostly measure start-up), then time several
+  // short rounds and keep the fastest, so a busy machine does not fail a quick signal. The
+  // budget is loose on purpose: it is there to catch a truly slow signal (e.g. one that loops
+  // over all bars many times per score), not to grade small differences.
   const bars = syntheticBars(60, 41);
-  const runs = 300, t0 = process.hrtime.bigint();
-  for (let k = 0; k < runs; k++) score(bars);
-  const msEach = Number(process.hrtime.bigint() - t0) / 1e6 / runs;
-  const budget = signal.origin === 'built-in' ? 1 : 5;
+  const budget = signal.origin === 'built-in' ? SPEED_BUDGET_MS.builtIn : SPEED_BUDGET_MS.learned;
+  const msEach = bestMsPerScore(() => score(bars), budget);
   if (msEach > budget) fail('live speed', `${msEach.toFixed(2)} ms per score, budget ${budget} ms`);
 
   return { ok: failures.length === 0, failures };

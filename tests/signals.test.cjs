@@ -20,7 +20,7 @@ const policy = from('policy/load').getPolicy();
 const registry = from('signals/registry');
 const { Signal, SignalContext } = from('signals/signal');
 const { SandboxedSignal } = from('signals/sandboxed');
-const { checkSignal, syntheticBars } = from('signals/testkit');
+const { checkSignal, syntheticBars, bestMsPerScore } = from('signals/testkit');
 const { computeSignals, signalTally } = from('strategy/signals');
 const { crossSectionalComposite } = from('signals/builtin/crossSectional');
 
@@ -103,6 +103,47 @@ test('the rules catch a broken signal', () => {
   const failures = checkSignal(new Broken(), policy).failures.join('\n');
   assert.match(failures, /well described/);
   assert.match(failures, /repeatable/);
+});
+
+// T-143: the speed rule warms up and keeps the best round, so it must still catch a slow signal.
+const busyWait = ms => { const end = process.hrtime.bigint() + BigInt(Math.round(ms * 1e6)); while (process.hrtime.bigint() < end); };
+// Slow only on the bars the speed rule times (seed 41), so the other rules stay quick to run.
+const speedBars = syntheticBars(60, 41);
+const onSpeedBars = bars => bars.length === speedBars.length && bars[1].c === speedBars[1].c;
+class Quick extends Signal {
+  id = 'quick'; name = 'Quick'; family = 'trend'; minBars = 0; description = 'Last close against the first, for the test.';
+  compute({ bars }) { return { score: Math.tanh(bars[bars.length - 1].c / bars[0].c - 1), detail: 'move' }; }
+}
+
+test('the speed rule fails a signal that takes 30 ms per score', () => {
+  class Slow extends Quick { id = 'slow'; name = 'Slow'; compute(ctx) { if (onSpeedBars(ctx.bars)) busyWait(30); return super.compute(ctx); } }
+  const failures = checkSignal(new Slow(), policy).failures;
+  assert.equal(failures.length, 1, failures.join('\n'));
+  assert.match(failures[0], /^slow: live speed — \d+\.\d\d ms per score, budget 5 ms$/);
+});
+
+test('the speed rule fails a learned signal over its 20 ms budget', () => {
+  class SlowLearned extends Quick { id = 'slow-learned'; name = 'Slow Learned'; origin = 'learned'; compute(ctx) { if (onSpeedBars(ctx.bars)) busyWait(30); return super.compute(ctx); } }
+  assert.deepEqual(checkSignal(new SlowLearned(), policy).failures.map(f => f.replace(/[\d.]+ ms per/, 'N ms per')),
+    ['slow-learned: live speed — N ms per score, budget 20 ms']);
+});
+
+test('the speed rule ignores a slow cold start (warm-up calls are not timed)', () => {
+  let calls = 0;
+  const ms = bestMsPerScore(() => { if (++calls <= 5) busyWait(30); }, 5);
+  assert.ok(ms < 5, `${ms} ms per call`);
+});
+
+test('the speed rule keeps the fastest round, so one round slowed by machine load does not fail it', () => {
+  let calls = 0;
+  // Calls 51–55 (the start of the timed rounds, after 50 warm-up calls) are slow; later ones are fast.
+  const ms = bestMsPerScore(() => { calls++; if (calls > 50 && calls <= 55) busyWait(30); }, 5, { warmup: 50 });
+  assert.ok(ms < 5, `${ms} ms per call`);
+  assert.ok(calls > 56, 'later rounds ran');
+});
+
+test('a quick signal passes the speed rule', () => {
+  assert.deepEqual(checkSignal(new Quick(), policy).failures, []);
 });
 
 test('a built-in that throws reports a neutral reading instead of breaking the tick', () => {
