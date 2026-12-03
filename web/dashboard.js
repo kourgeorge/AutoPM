@@ -1399,9 +1399,23 @@ async function loadLearningRuns() {
   rows('learning-runs', runs, x => [new Date(x.at).toLocaleString(), x.tradingDay || '—', kind(x), learningRunSummary(x),
     x.type === 'run' ? uiButton('Undo to this run', attempt(() => undoLearningRun(x)), '') : '—']);
 }
+/** Real closed trades grouped by the learning run live at entry. The panel is built here, after "Past learning runs". */
+function renderLearningByRun(list) {
+  if (!$('learning-byrun')) {
+    const panel = document.createElement('section'); panel.className = 'panel';
+    panel.innerHTML = '<div class="pane-title"><h2 id="learning-byrun-title">Real trades by learning run</h2></div><p class="section-description">Your closed trades, from real fills, grouped by the learning run whose weights were in force when each was bought. Win rate and return are after the fees the fills report. With fewer than about 20 closed trades these numbers are not evidence, and they never move a weight.</p><div class="table-wrap history-table-wrap" tabindex="0" role="region" aria-label="Real trades by learning run"><table class="history-table" aria-labelledby="learning-byrun-title"><thead><tr><th scope="col">Run</th><th scope="col">Closed trades</th><th scope="col">Win rate</th><th scope="col">Average return</th></tr></thead><tbody id="learning-byrun"></tbody></table></div>';
+    const after = $('learning-runs')?.closest('section');
+    if (after) after.after(panel); else $('view-signals').append(panel);
+  }
+  if (!list.length) { $('learning-byrun').replaceChildren(); return; }
+  rows('learning-byrun', list, x => [x.runId ? (x.runAt ? `Run of ${new Date(x.runAt).toLocaleString()}` : `${x.runId} (date unknown)`) : 'Before tagging',
+    String(x.trades), x.winRate == null ? '—' : `${Math.round(x.winRate * 100)}% (${x.wins} of ${x.trades})`,
+    x.avgReturnPct == null ? '—' : `${x.avgReturnPct >= 0 ? '+' : ''}${x.avgReturnPct.toFixed(2)}%`]);
+}
 async function loadLearning() {
   const [r] = await Promise.all([api('learning'), loadLearningRuns()]);
   $('learning-enabled').checked = r.settings.enabled; $('learning-ideas').checked = r.settings.proposeIdeas;
+  renderLearningByRun(r.realTrades?.byLearningRun || []);
   if (!r.measured) { $('learning-how').textContent = r.note; return; }
   $('learning-how').textContent = r.howToRead;
   const counts = s => r.learned.filter(c => c.status === s).length;

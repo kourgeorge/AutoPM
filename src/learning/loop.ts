@@ -558,9 +558,31 @@ export function rollbackLearning(runId: string, now = new Date()): LearningRun {
 
 export interface RealTradeSide { trades: number; avgPnL: number | null; avgReturnPct: number | null }
 export interface RealTradeSignal { trades: number; positive: RealTradeSide; negative: RealTradeSide; rankAgreement: number | null }
-export interface RealTrades { closedTrades: number; withSignals: number; skippedNoSignals: number; bySignal: Record<string, RealTradeSignal> }
+/** Closed trades grouped by the learning run whose weights were live at entry. `runId` null = entered before tagging. */
+export interface RealTradeRun { runId: string | null; label: string; runAt: string | null; trades: number; wins: number; winRate: number | null; avgReturnPct: number | null }
+export interface RealTrades { closedTrades: number; withSignals: number; skippedNoSignals: number; bySignal: Record<string, RealTradeSignal>; byLearningRun: RealTradeRun[] }
 
 const round = (x: number, d: number) => Math.round(x * 10 ** d) / 10 ** d;
+
+/** Group closed trades by `learningRunId` at entry. Measures only; changes no weight. Oldest run first, untagged trades first of all. */
+function byLearningRun(outcomes: TradeOutcome[]): RealTradeRun[] {
+  let runAt = new Map<string, string>();
+  try { runAt = new Map(readRecords<LearningRun>(RUNS).map(r => [r.id, r.at])); } catch { /* no run history */ }
+  const groups = new Map<string | null, TradeOutcome[]>();
+  for (const o of outcomes) {
+    const id = o.learningRunId ?? null;
+    groups.set(id, [...(groups.get(id) ?? []), o]);
+  }
+  const rows = [...groups].map(([runId, xs]): RealTradeRun => {
+    const wins = xs.filter(o => pnlAfterCosts(o) > 0).length;
+    const at = runId ? runAt.get(runId) ?? null : null;
+    return { runId, label: runId ? `run of ${at ?? 'unknown date'}` : 'before tagging', runAt: at, trades: xs.length, wins,
+      winRate: xs.length ? round(wins / xs.length, 3) : null,
+      avgReturnPct: xs.length ? round(xs.reduce((a, o) => a + pnlAfterCosts(o) / (o.entryPrice * o.qty) * 100, 0) / xs.length, 3) : null };
+  });
+  const key = (r: RealTradeRun) => r.runId == null ? '' : r.runAt ?? '~' + r.runId;
+  return rows.sort((a, b) => key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0);
+}
 
 /**
  * How each signal did on the trader's own closed round trips. Measures only; changes no weight.
@@ -580,10 +602,11 @@ export function realTradeStats(outcomes: TradeOutcome[] = computeOutcomes()): Re
       positive: side(with_.filter(o => o.signalsAtEntry![name] > 0)), negative: side(with_.filter(o => o.signalsAtEntry![name] < 0)),
       rankAgreement: rho == null ? null : round(rho, 3) };
   }
-  return { closedTrades: outcomes.length, withSignals: scored.length, skippedNoSignals: outcomes.length - scored.length, bySignal };
+  return { closedTrades: outcomes.length, withSignals: scored.length, skippedNoSignals: outcomes.length - scored.length, bySignal,
+    byLearningRun: byLearningRun(outcomes) };
 }
 
-const REAL_TRADES_HOW_TO_READ = 'realTrades is the trader\'s own closed round trips, from real fills, after the fees the fills report (Alpaca bills some regulatory fees separately, so those are missing). For each signal: how many trades had a score for it at entry, the average P&L and return of trades where it was positive vs negative at entry, and the rank agreement (-1..+1) between its entry score and the trade\'s return. Entries journalled before scores were saved are skipped. With fewer than about 20 closed trades these numbers are not evidence: a few trades can point either way by luck. They are shown, never used to move a weight.';
+const REAL_TRADES_HOW_TO_READ = 'realTrades is the trader\'s own closed round trips, from real fills, after the fees the fills report (Alpaca bills some regulatory fees separately, so those are missing). For each signal: how many trades had a score for it at entry, the average P&L and return of trades where it was positive vs negative at entry, and the rank agreement (-1..+1) between its entry score and the trade\'s return. byLearningRun groups the same closed trades by the learning run whose weights were live at entry (trades, win rate after costs, average return after costs, the run\'s date); trades entered before entries were tagged show as "before tagging". Entries journalled before scores were saved are skipped. With fewer than about 20 closed trades these numbers are not evidence: a few trades can point either way by luck. They are shown, never used to move a weight.';
 
 /** The plain summary agents and the dashboard read. Code measures; it states no verdicts. */
 export function signalScorecard() {
@@ -600,7 +623,8 @@ export function signalScorecard() {
   return {
     measured: true, at: r.at, settings: learningSettings(),
     howToRead: `For each signal, the daily rank agreement (IC, -1..+1) between its score and each stock's return from the next open to ${r.horizonDays} trading days later, across ${r.stocks} stocks from ${r.firstDay} to ${r.lastDay}. 0 = no better than chance; 0.02–0.05 is useful. tStat above ~2 is unlikely to be luck for one signal; with many tested, more is needed (the current bar for new ideas is ${r.examBar}). Weights scale each signal's share of the trend composite; 1 = unchanged. etfOnly is the same measure on the ${LEARNING_ETFS.length} index and sector ETFs alone, which cannot be flattered by the stock list being today's winners, so a weight is only raised when it points the same way as the main IC. ${REAL_TRADES_HOW_TO_READ}`,
-    realTrades: { closedTrades: realTrades.closedTrades, withSignals: realTrades.withSignals, skippedNoSignals: realTrades.skippedNoSignals },
+    realTrades: { closedTrades: realTrades.closedTrades, withSignals: realTrades.withSignals, skippedNoSignals: realTrades.skippedNoSignals,
+      byLearningRun: realTrades.byLearningRun },
     builtIns: r.builtIns.map(s => row(s)),
     learned: r.learned.map(c => ({ id: c.id, name: c.name, status: c.status, reason: c.reason, idea: c.idea, createdAt: c.createdAt,
       ...(c.report ? row(c.report, { status: c.status }) : {}), similarTo: c.maxSimilarity ?? null })),

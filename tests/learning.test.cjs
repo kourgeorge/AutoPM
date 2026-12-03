@@ -336,6 +336,47 @@ test('real closed trades are graded per signal from the scores saved at entry; o
   for (const kind of ['journal', 'fills']) storage.forgetEphemeralRecords(kind);
 });
 
+test('real closed trades are grouped by the learning run in force at entry; untagged ones show as before tagging', () => {
+  storage.useEphemeralStorage();
+  for (const kind of ['journal', 'fills']) storage.forgetEphemeralRecords(kind);
+  const { recordDecision, decision } = from('journal/journal');
+  const { recordFills } = from('review/fills');
+  const loop = from('learning/loop');
+  const runs = [['run-t119-a', '2026-11-02T23:00:00.000Z'], ['run-t119-b', '2026-11-05T23:00:00.000Z']];
+  for (const [id, at] of runs) storage.appendRecord('learning-runs', id, at, { id, type: 'run', at, tradingDay: at.slice(0, 10),
+    weightsBefore: {}, weightsAfter: {}, active: [], signals: [], changes: [] });
+  const liveBefore = JSON.stringify(storage.readValue('learningLive') ?? null);
+  let n = 0;
+  const trade = (symbol, qty, buy, sell, fee, learningRunId, day) => {
+    const id = 'ord-' + symbol;
+    recordDecision(decision('entry', 'trader', { rationale: 'test', symbol, executed: true, qty, price: buy, brokerOrderId: id, learningRunId }));
+    recordFills([
+      { execId: 'r' + n++, brokerOrderId: id, permId: null, symbol, side: 'buy', qty, price: buy, fee, at: `2026-11-0${day}T15:00:00.000Z` },
+      { execId: 'r' + n++, brokerOrderId: id + '-exit', permId: null, symbol, side: 'sell', qty, price: sell, fee, at: `2026-11-0${day}T19:00:00.000Z` },
+    ]);
+  };
+  trade('AAA', 10, 100, 110, 1, 'run-t119-a', 3);   // net 98, +9.8%
+  trade('BBB', 10, 50, 45, 0, 'run-t119-a', 4);     // net -50, -10%
+  trade('CCC', 5, 200, 204, 0, 'run-t119-a', 5);    // net 20, +2%
+  trade('DDD', 10, 20, 22, 0, 'run-t119-b', 6);     // net 20, +10%
+  trade('EEE', 4, 25, 24, 0, null, 7);              // untagged: net -4, -4%
+
+  const r = loop.realTradeStats();
+  assert.equal(r.closedTrades, 5);
+  assert.deepEqual(r.byLearningRun, [
+    { runId: null, label: 'before tagging', runAt: null, trades: 1, wins: 0, winRate: 0, avgReturnPct: -4 },
+    { runId: 'run-t119-a', label: 'run of 2026-11-02T23:00:00.000Z', runAt: '2026-11-02T23:00:00.000Z', trades: 3, wins: 2, winRate: 0.667, avgReturnPct: 0.6 },
+    { runId: 'run-t119-b', label: 'run of 2026-11-05T23:00:00.000Z', runAt: '2026-11-05T23:00:00.000Z', trades: 1, wins: 1, winRate: 1, avgReturnPct: 10 },
+  ]);
+  const card = loop.signalScorecard();
+  assert.deepEqual(card.realTrades.byLearningRun, r.byLearningRun);
+  assert.match(card.howToRead, /byLearningRun/);
+  assert.match(card.howToRead, /fewer than about 20 closed trades these numbers are not evidence/);
+  assert.equal(JSON.stringify(storage.readValue('learningLive') ?? null), liveBefore, 'reading the table moves no weight');
+  for (const [id] of runs) storage.deleteRecord('learning-runs', id);
+  for (const kind of ['journal', 'fills']) storage.forgetEphemeralRecords(kind);
+});
+
 test('an active learned signal that flips is retired within about 60 days, judged on its recent days since promotion', () => {
   const loop = from('learning/loop');
   // The hidden driver in `v` points the right way until day `flip`, then backwards.
