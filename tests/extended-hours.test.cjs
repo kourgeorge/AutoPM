@@ -219,6 +219,53 @@ test('the calendar places extended hours, half days and holidays', async () => {
   } finally { http.alpacaTrading.get = get; calendar.resetCalendarCache(); }
 });
 
+test('odd calendar session hours (23/5) fall back to 04:00–20:00 with one warning', async () => {
+  const http = require('../src/core/alpacaHttp');
+  const { logger } = require('../src/core/logger');
+  const get = http.alpacaTrading.get;
+  const warn = logger.warn;
+  const warnings = [];
+  logger.warn = msg => { warnings.push(msg); };
+  const at = iso => calendar.venueSession(new Date(iso));
+  try {
+    // session_open "2000"/"2100" (trade day starting the evening before), close "2000" next day.
+    for (const sessionOpen of ['2000', '2100']) {
+      warnings.length = 0;
+      calendar.resetCalendarCache();
+      http.alpacaTrading.get = async () => ({ data: [
+        { date: '2026-12-07', open: '09:30', close: '16:00', session_open: sessionOpen, session_close: '2000' },
+        { date: '2026-12-08', open: '09:30', close: '16:00', session_open: sessionOpen, session_close: '2000' },
+      ] });
+      assert.equal(await at('2026-12-08T12:00:00Z'), 'extended');  // 07:00 ET
+      assert.equal(await at('2026-12-08T15:00:00Z'), 'regular');   // 10:00 ET
+      assert.equal(await at('2026-12-08T23:30:00Z'), 'extended');  // 18:30 ET
+      assert.equal(await at('2026-12-08T08:30:00Z'), 'closed');    // 03:30 ET, night
+      assert.equal(await at('2026-12-09T03:00:00Z'), 'closed');    // 22:00 ET, night
+      assert.equal(warnings.length, 1, 'one warning per day, not one per row or per check');
+      assert.match(warnings[0], /look different from 04:00–20:00 \(got .*\); using 04:00–20:00/);
+    }
+    // A close past 20:00, and a half day that also looks odd, keeps its early close.
+    warnings.length = 0;
+    calendar.resetCalendarCache();
+    http.alpacaTrading.get = async () => ({ data: [
+      { date: '2026-12-24', open: '09:30', close: '13:00', session_open: '2000', session_close: '2300' },
+    ] });
+    assert.equal(await at('2026-12-24T19:00:00Z'), 'extended');  // 14:00 ET
+    assert.equal(await at('2026-12-24T22:30:00Z'), 'closed');    // 17:30 ET
+    assert.deepEqual(await calendar.todaySessionTimes(new Date('2026-12-24T19:00:00Z')), { close: '13:00', extendedClose: '17:00' });
+    assert.equal(warnings.length, 1);
+    // Today's format logs nothing.
+    warnings.length = 0;
+    calendar.resetCalendarCache();
+    http.alpacaTrading.get = async () => ({ data: [
+      { date: '2026-12-08', open: '09:30', close: '16:00', session_open: '0400', session_close: '2000' },
+    ] });
+    assert.equal(await at('2026-12-08T09:30:00Z'), 'extended');  // 04:30 ET
+    assert.equal(await at('2026-12-09T03:00:00Z'), 'closed');    // 22:00 ET
+    assert.equal(warnings.length, 0);
+  } finally { http.alpacaTrading.get = get; logger.warn = warn; calendar.resetCalendarCache(); }
+});
+
 test('the market countdown uses the calendar close times on a half day', async () => {
   const { marketCountdown } = require('../src/core/time');
   const half = { close: '13:00', extendedClose: '17:00' };

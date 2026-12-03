@@ -8,6 +8,7 @@
  */
 import { readDecisionsNewestFirst, decisionsInWindow, decisionDay, positiveNumberInput } from '../journal/journal';
 import { getPolicy } from '../policy/load';
+import { decisionPrice } from '../journal/reviewDecisions';
 import type { DecisionRecord } from '../journal/types';
 
 export interface ProposedValues {
@@ -26,7 +27,7 @@ interface Row { at: string; symbol: string | null; kind: string; why: string }
  * (target - price) / (price - stop). Null when a level is missing or the risk is not positive.
  */
 function intendedRewardRisk(r: DecisionRecord): number | null {
-  const price = r.intendedPrice ?? r.price;
+  const price = decisionPrice(r);
   const stop = r.intendedStop, target = r.intendedTarget;
   if (price == null || stop == null || target == null) return null;
   const risk = price - stop;
