@@ -56,3 +56,6 @@ autotrade-positions-import.csv
 # fresh clone or another machine before the folder has been created.
 .symcc/
 .symphony
+
+# Engine and deploy output and the engine pid file written by scripts/deploy.sh.
+/logs/
