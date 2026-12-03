@@ -22,7 +22,8 @@
 import type { Bar } from '../core/types';
 import type { Policy } from '../policy/types';
 import { Signal, SignalContext } from '../signals/signal';
-import { BUILT_IN_SIGNALS } from '../signals/registry';
+import { BUILT_IN_SIGNALS, signalWeights } from '../signals/registry';
+import { weightedComposite } from '../strategy/signals';
 import { SandboxedSignal, type ScoreScale } from '../signals/sandboxed';
 import { r, mean, stdev, median } from '../review/metrics';
 import { WINDOW, windowAt } from './sandbox';
@@ -270,24 +271,28 @@ export function scoreScale(u: Universe, sc: Scored, k: number): ScoreScale | nul
 
 /**
  * The share of stock-days (the last year, every day) whose trend composite reaches `min`, under
- * the given signal weights (a missing name counts 1). Same rule as `signalTally`: weighted mean
- * of the signals that gave a score. Null when no stock-day had any score.
+ * the given signal weights (cleaned like `signalWeights`: missing or invalid counts 1), using
+ * `weightedComposite` over the signals that gave a score. Null when no stock-day had any score.
  */
 export function passShare(sc: Scored, weights: Record<string, number>, min: number): number | null {
-  const width = sc.names.length, w = sc.names.map(n => weights[n] ?? 1);
+  const weight = signalWeights({ weights, learned: [] });
+  const width = sc.names.length, w = sc.names.map(weight);
+  // Reused across every stock-day: this runs over a year of them.
+  const scores: number[] = [], ws: number[] = [];
   let pass = 0, total = 0;
   for (const p of sc.points) {
     if (!p.daily) continue;
     for (let s = 0; s < p.fwd.length; s++) {
-      let sum = 0, weighted = 0, wt = 0, n = 0;
+      scores.length = 0; ws.length = 0;
       for (let k = 0; k < width; k++) {
         const v = p.scores[s * width + k];
         if (v === null) continue;
-        sum += v; weighted += w[k] * v; wt += w[k]; n++;
+        scores.push(v); ws.push(w[k]);
       }
-      if (!n) continue;
+      const c = weightedComposite(scores, ws);
+      if (c === null) continue;
       total++;
-      if (parseFloat((wt > 0 ? weighted / wt : sum / n).toFixed(3)) >= min) pass++;
+      if (c >= min) pass++;
     }
   }
   return total ? pass / total : null;

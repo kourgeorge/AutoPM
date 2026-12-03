@@ -26,22 +26,31 @@ const rec = (id, at, kind, extra = {}) => ({ id, at, kind, actor: 'trader', symb
 test('dry run counts declined decisions that would pass under a lower minRewardRisk', () => {
   const now = Date.parse('2026-11-10T20:00:00Z');
   const plan = (rewardRisk, refusals) => ({ rewardRisk, refusals });
+  // Real shapes: only skip rows carry an entryPlan; executed entries and guard vetoes carry the
+  // intended levels the order recorded, and a veto carries only its vetoRule.
+  const levels = (intendedPrice, intendedStop, intendedTarget) => ({ intendedPrice, intendedStop, intendedTarget });
   const rows = [
     rec('a', '2026-11-10T15:00:00Z', 'skip', { entryPlan: plan(1.6, ['reward_risk_too_low']) }),
-    rec('b', '2026-11-10T15:05:00Z', 'veto', { entryPlan: plan(1.2, ['reward_risk_too_low']) }),
+    rec('b', '2026-11-10T15:05:00Z', 'veto', { symbol: 'MSFT', vetoRule: 'reward_risk_too_low', ...levels(100, 95, 106) }), // 1.2
     rec('c', '2026-11-10T15:10:00Z', 'skip', { entryPlan: plan(1.7, ['reward_risk_too_low', 'stop_too_wide']) }),
-    rec('d', '2026-11-10T15:15:00Z', 'entry', { executed: true, entryPlan: plan(1.9, []) }),
+    rec('d', '2026-11-10T15:15:00Z', 'entry', { symbol: 'NVDA', executed: true, qty: 10, price: 100.2, ...levels(100, 90, 119) }), // 1.9
+    rec('e', '2026-11-10T15:20:00Z', 'veto', { symbol: 'AMD', vetoRule: 'reward_risk_too_low', ...levels(100, 95, 108) }), // 1.6
+    rec('f', '2026-11-10T15:25:00Z', 'veto', { vetoRule: 'reward_risk_too_low', ...levels(100, null, 108) }), // no stop: skipped
+    rec('g', '2026-11-10T15:30:00Z', 'entry', { executed: true, ...levels(100, 101, 108) }), // risk <= 0: skipped
     rec('old', '2026-09-01T15:00:00Z', 'skip', { entryPlan: plan(1.6, ['reward_risk_too_low']) }),
   ];
   const out = buildPolicyDryRun(rows, { minRewardRisk: 1.5, targetInvestedPct: 70 }, { days: 14, now });
   assert.equal(out.saved, false);
-  assert.equal(out.window.decisionsLooked, 4);
-  assert.equal(out.wouldHavePassed.count, 1);
-  assert.equal(out.stillBlocked.count, 2);
+  assert.equal(out.window.decisionsLooked, 7);
+  assert.deepEqual(out.wouldHavePassed.examples.map(r => r.symbol), ['AAPL', 'AMD']);
+  assert.match(out.wouldHavePassed.examples[1].why, /1\.60 meets the proposed 1\.5/);
+  assert.deepEqual(out.stillBlocked.examples.map(r => r.symbol), ['MSFT', 'AAPL']);
   assert.equal(out.executedEntriesThatWouldBeRefused.count, 0);
   assert.deepEqual(out.notTestable, ['targetInvestedPct']);
   const stricter = buildPolicyDryRun(rows, { minRewardRisk: 2 }, { days: 14, now });
   assert.equal(stricter.executedEntriesThatWouldBeRefused.count, 1);
+  assert.equal(stricter.executedEntriesThatWouldBeRefused.examples[0].symbol, 'NVDA');
+  assert.match(stricter.executedEntriesThatWouldBeRefused.examples[0].why, /1\.90 is below the proposed 2/);
 });
 
 test('the reason is saved in the change history', () => {

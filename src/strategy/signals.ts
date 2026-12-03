@@ -64,30 +64,33 @@ export function signalTally(signals: SignalScore[]): SignalTally {
   let bullish = 0;
   let bearish = 0;
   let neutral = 0;
-  let sum = 0;
-  let weighted = 0;
-  let weightTotal = 0;
+  // Learned weights (`signals/registry.ts`); every signal counts 1 until the learning layer
+  // has measured it, which is the plain mean this used to be.
   const signalWeight = signalWeights();
 
   for (const s of signals) {
     if (s.score > 0.1) bullish++;
     else if (s.score < -0.1) bearish++;
     else neutral++;
-    sum += s.score;
-    // Learned weights (`signals/registry.ts`); every signal counts 1 until the learning layer
-    // has measured it, which is the plain mean this used to be.
-    const w = signalWeight(s.name);
-    weighted += w * s.score;
-    weightTotal += w;
   }
 
-  // Null, not 0: an unscored symbol and a symbol whose signals cancel out are different
-  // claims, and 0 would read as the second.
-  const composite = signals.length === 0
-    ? null
-    : parseFloat((weightTotal > 0 ? weighted / weightTotal : sum / signals.length).toFixed(3));
-
+  const composite = weightedComposite(signals.map(s => s.score), signals.map(s => signalWeight(s.name)));
   return { bullish, bearish, neutral, total: signals.length, composite };
+}
+
+/**
+ * The one weighted-composite rule, used by `signalTally` (live), `compositeWith` (backtest) and
+ * `passShare` (learning gate check): sum of weight × score over total weight, the plain mean
+ * when the weights add up to 0, rounded to 3 places. Weights are expected already cleaned
+ * (see `signalWeights`). Null, not 0, when there are no scores: an unscored symbol and a
+ * symbol whose signals cancel out are different claims, and 0 would read as the second.
+ */
+export function weightedComposite(scores: readonly number[], weights: readonly number[]): number | null {
+  const n = scores.length;
+  if (n === 0) return null;
+  let sum = 0, weighted = 0, total = 0;
+  for (let i = 0; i < n; i++) { const v = scores[i], w = weights[i]; sum += v; weighted += w * v; total += w; }
+  return parseFloat((total > 0 ? weighted / total : sum / n).toFixed(3));
 }
 
 /**
