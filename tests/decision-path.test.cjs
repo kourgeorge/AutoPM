@@ -55,6 +55,10 @@ before(async () => {
   storage.appendRecord('journal', `skip:FIXT:${at}`, at, { id: `skip:FIXT:${at}`, at, kind: 'skip', symbol: 'FIXT', actor: 'trader', rationale: longReason,
     reviewDecision: 'skip', requestId: 'req-fixt', intendedPrice: 100, triggerEventId: null, executed: false, qty: null, price: null, policyVersion: 1,
     entryPlan: { evidenceId: 'plan-1', allowed: false, maxQty: 0, rewardRisk: 1.6, refusals: ['reward_risk_too_low'] } });
+  // A later machine record (the guard's trailing stop) must not hide the trader's skip in step 6.
+  const adjAt = new Date(now - 60_000).toISOString();
+  storage.appendRecord('journal', `adjustment:FIXT:${adjAt}`, adjAt, { id: `adjustment:FIXT:${adjAt}`, at: adjAt, kind: 'adjustment', symbol: 'FIXT', actor: 'guard',
+    rationale: 'Trailing stop raised from $90 to $95.', triggerEventId: null, executed: true, qty: null, price: null, policyVersion: 1 });
   storage.saveRecord('tool-calls', 'req-fixt:1:0', { name: 'get_watchlist_scan', role: 'trader', requestId: 'req-fixt', kind: 'read', input: {},
     startedAt: new Date(now - 8 * 60_000).toISOString(), result: JSON.stringify({ rows: [{ symbol: 'FIXT', composite: 0.3, riskFit: { allowed: true, maxQty: 40 } }] }) });
   storage.saveRecord('tool-calls', 'req-fixt:2:0', { name: 'get_entry_plan', role: 'trader', requestId: 'req-fixt', kind: 'read', input: { symbol: 'FIXT' },
@@ -90,6 +94,7 @@ test('(a) the ticker API gives each signal its score, weight and share of the Sc
   assert.match(dp.steps[3].text, /reward:risk 1\.60 < 2 minimum; blocked by: reward risk too low/);
   assert.match(dp.steps[4].text, /IEX-only/);
   assert.ok(dp.steps[5].text.includes(longReason), 'the whole reason, never shortened');
+  assert.doesNotMatch(dp.steps[5].text + dp.summary, /adjustment|Trailing stop/);
   assert.match(dp.summary, /^Passes the signal checks, but the risk check blocks it \(reward risk too low\); the trader skipped it at \d\d:\d\d ET: skip: reward:risk/);
   assert.ok(dp.summary.includes(longReason.trim()));
 });
@@ -146,6 +151,12 @@ test('an entry whose order never filled is not shown as bought, and step 6 keeps
   assert.doesNotMatch(expired.summary, /bought it/);
   const open = path({ decision: { at, kind: 'entry', decision: 'entry', reason: 'Buying.', executed: false, orderStatus: 'executing' }, stillStands: true });
   assert.match(open.steps[5].text, /has not filled yet \(executing\)/);
+  // Orders the trader places on its own start as `approved`; a part-filled one is `partial`. Neither has failed.
+  for (const orderStatus of ['approved', 'partial', 'pending']) {
+    const waiting = path({ decision: { at, kind: 'entry', decision: 'entry', reason: 'Buying.', executed: false, orderStatus }, stillStands: true });
+    assert.match(waiting.steps[5].text, new RegExp(`has not filled yet \\(${orderStatus}\\)`));
+    assert.doesNotMatch(waiting.summary, /did not fill/);
+  }
   const filled = path({ decision: { at, kind: 'entry', decision: 'entry', reason: 'buy it', executed: true }, stillStands: false });
   assert.equal(filled.steps[5].result, 'pass');
   assert.match(filled.steps[5].text, /: buy it\. No longer stands\.$/);

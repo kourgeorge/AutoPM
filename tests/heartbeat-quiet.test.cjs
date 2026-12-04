@@ -111,3 +111,15 @@ test('the fingerprint compare names what changed', () => {
   assert.equal(nearStop.positions.AAPL.nearStop, true);
   assert.match(hb.heartbeatChange(a, hb.heartbeatFingerprint(tick(16), p, { ...outside, requestIds: ['op-1'] })), /operator request/);
 });
+
+test('the night session keeps the slow flat cadence: the market trades, this app does not', () => {
+  const { nightSession, marketSession } = require('../src/core/time');
+  // Mon 2026-03-02 22:00 ET (EST) = 03:00 UTC Tue.
+  const at = new Date('2026-03-03T03:00:00Z');
+  assert.equal(nightSession(at, null), true);
+  const session = marketSession(at);
+  assert.equal(session, 'closed');
+  const data = tick(0, { session, tickAt: at.toISOString() });
+  const p = policy.getPolicy();
+  assert.equal(hb.heartbeatCadenceMs(data, p), p.triggers.heartbeatFlatMs);
+});

@@ -95,6 +95,64 @@ export function marketSession(now: Date = new Date()): MarketSession {
   return 'closed';                            // 20:00 onward
 }
 
+/** 21:00 ET — the exchanges' night session starts (Sun–Thu); 20:00–21:00 is the exchange pause. */
+export const NIGHT_START_MIN = 1260;
+
+/** Plain sentence for every "closed" text shown during the night session. */
+export const NIGHT_SESSION_TEXT = 'Night session (21:00–04:00 ET): the market trades, this app does not.';
+
+/** Answers "is this ET date a trading day?" from the venue calendar; undefined = not known. */
+export type TradingDayLookup = (date: string) => boolean | undefined;
+
+let tradingDayLookup: TradingDayLookup | null = null;
+
+/**
+ * Seam for `collect/marketCalendar.ts`: it registers a lookup over its last fetched calendar
+ * so the clock-only `nightSession` learns holidays without importing the network module.
+ */
+export function setTradingDayLookup(fn: TradingDayLookup | null): void {
+  tradingDayLookup = fn;
+}
+
+/**
+ * The trade date a night session belongs to, from the clock alone: 21:00–24:00 ET leads into
+ * the next calendar day, 00:00–04:00 ET into today. Null outside 21:00–04:00 ET or when that
+ * date is a weekend (Fri 20:00 → Sun 21:00 has no night session).
+ */
+export function nightTradeDate(now: Date = new Date()): string | null {
+  const { day, hours, minutes, date } = etNow(now);
+  const etMinutes = hours * 60 + minutes;
+  let tradeDay: number;
+  let tradeDate: string;
+  if (etMinutes >= NIGHT_START_MIN) {
+    tradeDay = (day + 1) % 7;
+    const [y, m, d] = date.split('-').map(Number);
+    tradeDate = new Date(Date.UTC(y, m - 1, d + 1, 12)).toISOString().slice(0, 10);
+  } else if (etMinutes < PRE_OPEN_MIN) {
+    tradeDay = day;
+    tradeDate = date;
+  } else {
+    return null;
+  }
+  return tradeDay >= 1 && tradeDay <= 5 ? tradeDate : null;
+}
+
+/**
+ * Whether the exchanges' night session (Sun–Thu 21:00–04:00 ET, 23/5 trading from
+ * 2026-12-06) is running. The app does NOT trade it: this is a label flag only, deliberately
+ * not a `MarketSession` value — the heartbeat and the API test `!== 'closed'`, and a new value
+ * there would make the heartbeat urgent every night.
+ *
+ * Holidays: no night session leads into a market holiday. `isTradingDay` (default: the
+ * calendar lookup registered by marketCalendar) answers that; when it does not know, the
+ * clock's weekday rule stands.
+ */
+export function nightSession(now: Date = new Date(), isTradingDay: TradingDayLookup | null = tradingDayLookup): boolean {
+  const date = nightTradeDate(now);
+  if (date === null) return false;
+  return isTradingDay?.(date) !== false;
+}
+
 /**
  * The one market-badge rule, shared by the terminal badge and the web label.
  *
@@ -166,6 +224,8 @@ export function nextOpenLabel(now: Date = new Date()): string {
 export interface SessionTimes {
   close?: string;
   extendedClose?: string;
+  /** Whether the night session runs now; defaults to `nightSession(now)`. */
+  night?: boolean;
 }
 
 function toMinutes(v: string | undefined): number | undefined {
@@ -182,7 +242,8 @@ export interface MarketCountdown {
 
 /**
  * What the market clock counts down to. `session` is the broker's answer (it knows holidays);
- * the times come from the clock. Closed → the next 04:00 start plus the 09:30 regular open;
+ * the times come from the clock. Closed → the next 04:00 start plus the 09:30 regular open
+ * (in the night session it says the market trades but this app does not, resuming 04:00);
  * premarket → the 09:30 regular open; after-hours → the 20:00 close of trading;
  * regular → the 16:00 close. `times` carries today's calendar close times (a half day closes
  * 13:00 / 17:00 ET); a missing time falls back to 16:00 / 20:00.
@@ -210,6 +271,13 @@ export function marketCountdown(
   }
   const next = nextTradingStart(now);
   const holiday = '; later if that day is a market holiday';
+  if (times.night ?? nightSession(now)) {
+    return {
+      minutesUntilChange: next.minutesUntil,
+      changeLabel: `app trading resumes ${next.weekday} ${next.date} ${hhmm(PRE_OPEN_MIN)} ET (regular open ${hhmm(OPEN_MIN)} ET${holiday})`,
+      countdownText: `${NIGHT_SESSION_TEXT} App trading resumes ${next.weekday} ${next.date} ${hhmm(PRE_OPEN_MIN)} ET (in ${formatCountdown(next.minutesUntil)}); regular open ${hhmm(OPEN_MIN)} ET${holiday}.`,
+    };
+  }
   return {
     minutesUntilChange: next.minutesUntil,
     changeLabel: `extended hours open ${next.weekday} ${next.date} ${hhmm(PRE_OPEN_MIN)} ET (regular open ${hhmm(OPEN_MIN)} ET${holiday})`,

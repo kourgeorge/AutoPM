@@ -30,7 +30,7 @@
 import { signalTally, type SignalScore } from '../strategy/signals';
 import { escapeTags as escapeCell, makeFormat, plainWidth, type Fmt } from './format';
 import type { Glyphs } from './glyphs';
-import { badgeSession, type MarketSession } from '../core/time';
+import { badgeSession, nightSession, type MarketSession } from '../core/time';
 
 // ── The model ─────────────────────────────────────────────────────────────────
 
@@ -48,6 +48,8 @@ export interface PositionRow {
   distanceToTargetPct: number | null;
   rsi: number | null;
   heldForMs: number | null;
+  /** Set at night: the price is the 20:00 ET last trade (see `NIGHT_PRICE_LABEL`). */
+  priceNote?: string | null;
 }
 
 /** Structural subset of `compute.ts`'s `WatchlistData`. */
@@ -57,6 +59,7 @@ export interface WatchRow {
   stale: boolean;
   rsi: number | null;
   dayChangePct: number | null;
+  priceNote?: string | null;
   signals: SignalScore[];
   signalSummary: string;
 }
@@ -254,10 +257,13 @@ function sessionColor(session: string): string {
 /**
  * The terminal badge: `core/time.ts`'s `badgeSession` (the broker decides closed vs trading,
  * the clock only splits extended hours into premarket/afterhours), or `unknown` when neither
- * source knows. The web label (`server/api.ts`'s `marketLabel`) words the same answer.
+ * source knows; a closed badge during the exchanges' 21:00–04:00 ET night session reads
+ * "night session (app off)". The web label (`server/api.ts`'s `marketLabel`) words the same answer.
  */
-export function displaySession(m: DashboardModel): string {
-  return badgeSession(m.venueSession, m.tick?.session as MarketSession | undefined) ?? 'unknown';
+export function displaySession(m: DashboardModel, now: Date = new Date()): string {
+  const badge = badgeSession(m.venueSession, m.tick?.session as MarketSession | undefined, now) ?? 'unknown';
+  // The exchanges trade 21:00–04:00 ET; this app does not, so it stays "closed" for trading.
+  return badge === 'closed' && nightSession(now) ? 'night session (app off)' : badge;
 }
 
 /** Compact token count: `840`, `18k`, `1.2M`. */
@@ -661,6 +667,7 @@ export function renderSidebar(m: DashboardModel, width: number, height: number):
   head.push(
     joinChunks(f, width, ' · ', [
       { text: t ? `tick ${f.ageOf(t.tickAt, m.now)} ago` : 'awaiting first tick', color: 'gray-fg' },
+      { text: t && nightPrices(t) ? NIGHT_PRICES_CHUNK : '', color: 'yellow-fg' },
     ]),
   );
 
@@ -737,6 +744,14 @@ export function renderSidebar(m: DashboardModel, width: number, height: number):
   }
 
   return lines.slice(0, height);
+}
+
+/** Terminal wording of `NIGHT_PRICE_LABEL`: the prices and day change shown are from 20:00 ET. */
+export const NIGHT_PRICES_CHUNK = 'prices & chg as of 20:00 ET (night)';
+
+/** Whether any shown price carries the night label (the 20:00 ET last trade). */
+export function nightPrices(t: TickSnapshot): boolean {
+  return Object.values(t.positions).some(p => p.priceNote) || Object.values(t.watchlist).some(w => w.priceNote);
 }
 
 function tokenSummary(m: DashboardModel): string | null {

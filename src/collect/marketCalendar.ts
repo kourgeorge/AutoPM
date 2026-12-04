@@ -23,7 +23,7 @@
  */
 
 import { alpacaTrading } from '../core/alpacaHttp';
-import { etNow } from '../core/time';
+import { etNow, setTradingDayLookup } from '../core/time';
 import { logger } from '../core/logger';
 
 export interface TradingSession {
@@ -78,15 +78,34 @@ let warnedOn: string | null = null;
  */
 const LOOKBACK_DAYS = 12;
 
+/**
+ * Days asked for AHEAD of today, so the night session (which belongs to the next trade day)
+ * knows whether tomorrow is a holiday. Past-only readers ignore rows after today.
+ */
+const LOOKAHEAD_DAYS = 7;
+
 let cached: { etDate: string; sessions: Promise<TradingSession[]> } | null = null;
+
+/** The last calendar answer that arrived, for the sync trading-day lookup. */
+let known: { start: string; end: string; dates: Set<string> } | null = null;
+
+/** True/false for a date inside the last fetched range, undefined outside it or before any fetch. */
+export function knownTradingDay(date: string): boolean | undefined {
+  if (!known || date < known.start || date > known.end) return undefined;
+  return known.dates.has(date);
+}
+setTradingDayLookup(knownTradingDay);
 
 function fetchSessions(todayEt: string): Promise<TradingSession[]> {
   const start = new Date(Date.parse(`${todayEt}T00:00:00Z`) - LOOKBACK_DAYS * 86_400_000)
     .toISOString()
     .slice(0, 10);
+  const end = new Date(Date.parse(`${todayEt}T00:00:00Z`) + LOOKAHEAD_DAYS * 86_400_000)
+    .toISOString()
+    .slice(0, 10);
 
   return alpacaTrading
-    .get<any[]>('/v2/calendar', { params: { start, end: todayEt } })
+    .get<any[]>('/v2/calendar', { params: { start, end } })
     .then((res) => {
       const odd: string[] = [];
       const sessions = (res.data ?? [])
@@ -103,8 +122,9 @@ function fetchSessions(todayEt: string): Promise<TradingSession[]> {
         .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
 
       if (sessions.length === 0) {
-        throw new Error(`/v2/calendar returned no usable sessions for ${start}..${todayEt}`);
+        throw new Error(`/v2/calendar returned no usable sessions for ${start}..${end}`);
       }
+      known = { start, end, dates: new Set(sessions.map(x => x.date)) };
       if (odd.length > 0 && warnedOn !== todayEt) {
         warnedOn = todayEt;
         logger.warn(`[Calendar] Alpaca calendar session hours look different from 04:00–20:00 (got ${odd.slice(-3).join(', ')}); using 04:00–20:00`);
@@ -190,4 +210,5 @@ export async function todaySessionTimes(now: Date = new Date()): Promise<{ close
 export function resetCalendarCache(): void {
   cached = null;
   warnedOn = null;
+  known = null;
 }

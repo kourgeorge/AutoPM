@@ -79,7 +79,7 @@ export function registerOperatorCommands(trader: Trader): void {
       }
       try {
         const m = await getMarketStatusSnapshot();
-        lines.push(`Market     ${m.session === 'regular' ? 'OPEN' : m.session === 'extended' ? 'extended hours' : 'closed'} (per the broker)`);
+        lines.push(`Market     ${m.session === 'regular' ? 'OPEN' : m.session === 'extended' ? 'extended hours' : m.night ? 'night session: the market trades, this app does not (app trading resumes 04:00 ET)' : 'closed'} (per the broker)`);
       } catch (err: any) {
         lines.push(`Market     unknown — broker clock check failed: ${err.message}`);
       }

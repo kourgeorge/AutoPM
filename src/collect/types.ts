@@ -33,6 +33,12 @@ export interface Observation<T> {
    * fed by a source that does not report a book at all.
    */
   tradeConfirmed?: boolean;
+  /**
+   * PRICES ONLY: a plain label shown wherever the price is, when its time needs explaining.
+   * Set in the night session (`NIGHT_PRICE_LABEL` in priceSource.ts): the price is the 20:00
+   * ET last trade and `asOf` is that real time, while `stale` was judged by the fetch time.
+   */
+  note?: string;
 }
 
 export interface Missing {

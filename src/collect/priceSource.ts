@@ -10,7 +10,7 @@
  */
 
 import { alpacaData, alpacaTimeToMs, SIP_EMBARGO_MS } from '../core/alpacaHttp';
-import { marketSession } from '../core/time';
+import { marketSession, nightSession } from '../core/time';
 import { getQuoteRaw } from './yahoo';
 import {
   DEFAULT_MAX_AGE_MS,
@@ -52,6 +52,40 @@ export function effectiveAsOf(dataAsOf: string, now = new Date()): string {
   if (session === 'closed') return now.toISOString();
   const at = Date.parse(normalized);
   return Number.isFinite(at) ? new Date(Math.min(at + EXTENDED_GRACE_MS, now.getTime())).toISOString() : normalized;
+}
+
+/** The label a night-session price carries everywhere it is shown (dashboard, terminal, trader). */
+export const NIGHT_PRICE_LABEL = 'last price at 20:00 ET (night session: the market trades, this app has no night prices)';
+
+/** How a price is stamped: the time staleness is judged by, the time shown, and an optional label. */
+export interface PriceStamp {
+  /** `effectiveAsOf` — what `observe()` ages, so the freshness gate behaves as before. */
+  judgedAt: string;
+  /** The time the price really carries; differs from `judgedAt` only in the night session. */
+  asOf: string;
+  note: string | null;
+}
+
+/**
+ * `effectiveAsOf` plus honesty for the exchanges' night session (21:00–04:00 ET).
+ *
+ * Then the market trades but this app reads no night prices, so the number it holds is the
+ * 20:00 ET last trade. Staleness is still judged by the fetch time — no new stale alerts, no
+ * data-health noise — but the price keeps its real time and carries `NIGHT_PRICE_LABEL`, so
+ * the dashboard, terminal and trader never show it as current. Every other time of day this
+ * is exactly `effectiveAsOf`.
+ */
+export function priceStamp(dataAsOf: string, now = new Date()): PriceStamp {
+  const judgedAt = effectiveAsOf(dataAsOf, now);
+  if (marketSession(now) !== 'closed' || !nightSession(now)) return { judgedAt, asOf: judgedAt, note: null };
+  const real = Date.parse(toMs(dataAsOf));
+  return { judgedAt, asOf: Number.isFinite(real) ? new Date(real).toISOString() : judgedAt, note: NIGHT_PRICE_LABEL };
+}
+
+/** `observe()` on a stamped price: aged by `judgedAt`, shown with its real time and label. */
+export function observeStamped(price: number, source: SourceId, s: PriceStamp, maxAgeMs: number = DEFAULT_MAX_AGE_MS): Observation<number> {
+  const obs = observe(price, source, s.judgedAt, maxAgeMs);
+  return s.note ? { ...obs, asOf: s.asOf, note: s.note } : obs;
 }
 
 const ALPACA_SOURCE = 'alpaca' as const;
@@ -192,7 +226,7 @@ function pickPrice(trade: Candidate | null, quote: Candidate | null): Candidate 
 /** What a snapshot yields: a price, the clock it carries, and whether trading backs it. */
 interface PriceHit {
   price: number;
-  asOf: string;
+  stamp: PriceStamp;
   tradeConfirmed: boolean;
 }
 
@@ -204,7 +238,7 @@ interface PriceHit {
  * through — see the field's own comment in `types.ts`.
  */
 function observePrice(hit: PriceHit, source: SourceId, maxAgeMs: number): Observation<number> {
-  return { ...observe(hit.price, source, hit.asOf, maxAgeMs), tradeConfirmed: hit.tradeConfirmed };
+  return { ...observeStamped(hit.price, source, hit.stamp, maxAgeMs), tradeConfirmed: hit.tradeConfirmed };
 }
 
 
@@ -225,7 +259,7 @@ async function fetchAlpacaSnapshots(symbols: string[]): Promise<Map<string, Pric
     if (pick) {
       out.set(symbol, {
         price: pick.price,
-        asOf: effectiveAsOf(pick.asOf),
+        stamp: priceStamp(pick.asOf),
         tradeConfirmed: pick.tradeConfirmed,
       });
     }
@@ -315,8 +349,10 @@ async function collectPriceYahoo(
     const { price, asOf } = await getQuoteRaw(symbol);
     // No timestamp while anything trades is an unknown age, which `observe` treats as stale —
     // never as fresh. Overnight every price is restamped anyway.
-    const stamped = asOf ? effectiveAsOf(asOf) : marketSession() === 'closed' ? new Date().toISOString() : 'unknown';
-    return observe(price, YAHOO_SOURCE, stamped, maxAgeMs);
+    if (asOf) return observeStamped(price, YAHOO_SOURCE, priceStamp(asOf), maxAgeMs);
+    const stamped = marketSession() === 'closed' ? new Date().toISOString() : 'unknown';
+    const obs = observe(price, YAHOO_SOURCE, stamped, maxAgeMs);
+    return marketSession() === 'closed' && nightSession() ? { ...obs, note: NIGHT_PRICE_LABEL } : obs;
   } catch (err) {
     return missingFrom(YAHOO_SOURCE, err);
   }

@@ -189,7 +189,11 @@ export interface IBroker {
    * identity caveat as `replaceStopOrder` (Alpaca mints a new id, IBKR keeps the old one).
    */
   replaceTakeProfitOrder(id: string, limitPrice: number): Promise<{ id: string }>;
-  /** Regular hours, the extended session around them (04:00–09:30 and 16:00–20:00 ET), or closed. */
+  /**
+   * Regular hours, the extended session around them (04:00–09:30 and 16:00–20:00 ET), or closed.
+   * The exchanges' night session (Sun–Thu 21:00–04:00 ET) reads `closed`: this app does not
+   * trade it (`nightSession()` in core/time.ts is the label flag for it).
+   */
   marketSession(): Promise<import('../collect/marketCalendar').VenueSession>;
   /**
    * Recent executions, newest-last.

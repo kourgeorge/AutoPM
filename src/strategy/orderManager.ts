@@ -38,7 +38,7 @@ import { createOrder, listOrders } from '../core/orders';
 import { entryCapVeto, lossCooldownVeto } from './tradePace';
 import { computeOutcomes } from '../review/ledger';
 import { config } from '../core/config';
-import { nextOpenLabel } from '../core/time';
+import { nextOpenLabel, nightSession, NIGHT_SESSION_TEXT } from '../core/time';
 import { hasRiskProfile } from '../policy/riskProfiles';
 import { assessEntryRisk, entryLimitPrice, type RiskAssessment } from './riskBudget';
 import { collectRiskInputs } from './riskData';
@@ -63,7 +63,11 @@ const EXTENDED_LIMIT_SLIPPAGE = 0.005;
  */
 export const EXTENDED_ORDER_TTL_MS = 2 * 60_000;
 
-/** The session an order may trade in, or a refusal: weekends, holidays and 20:00–04:00 ET are closed. */
+/**
+ * The session an order may trade in, or a refusal: weekends, holidays and 20:00–04:00 ET are
+ * closed for this app — including the exchanges' night session (Sun–Thu 21:00–04:00 ET), which
+ * the market trades but this app does not.
+ */
 async function tradableSession(kind: 'entry' | 'exit'): Promise<Exclude<VenueSession, 'closed'>> {
   let session: VenueSession;
   try { session = await broker.marketSession(); }
@@ -72,9 +76,14 @@ async function tradableSession(kind: 'entry' | 'exit'): Promise<Exclude<VenueSes
     // Nothing queues an order while closed: saying "deferred" made the trader believe it was
     // queued, and also made it retry every cycle because the decision looked unfinished.
     const opens = nextOpenLabel();
+    const night = nightSession();
+    const why = night
+      ? `${NIGHT_SESSION_TEXT} This app trades 04:00–20:00 ET on trading days`
+      : 'Market is closed (this app trades 04:00–20:00 ET on trading days)';
+    const when = night ? `App trading resumes ${opens}` : `Trading opens ${opens}`;
     reject('market_closed', kind === 'entry'
-      ? `Market is closed (trading runs 04:00–20:00 ET on trading days). Nothing was sent or queued. Trading opens ${opens}; record your plan and enter after the open`
-      : `Market is closed (trading runs 04:00–20:00 ET on trading days). Nothing was sent or queued; existing protection stays at the broker. Trading opens ${opens}. Your planned exit is recorded for the next session: do not retry while closed, send execute_exit after the open`);
+      ? `${why}. Nothing was sent or queued. ${when}; record your plan and enter after the open`
+      : `${why}. Nothing was sent or queued; existing protection stays at the broker. ${when}. Your planned exit is recorded for the next session: do not retry while closed, send execute_exit after the open`);
   }
   return session;
 }

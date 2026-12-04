@@ -335,6 +335,14 @@ const ACTED: Record<string, { words: string; ok: boolean }> = {
   veto: { words: 'tried to trade it but a safety rule refused', ok: false }, rejected: { words: 'had its order rejected', ok: false },
 };
 const decisionWords = (d: string) => ACTED[d] ?? { words: `recorded "${d}"`, ok: false };
+/**
+ * Journal kinds that are a buy/skip/hold/sell decision on a stock (or its outcome). Step 6 reads only
+ * these, so machine bookkeeping such as the guard's trailing-stop `adjustment` never hides the
+ * trader's own latest decision.
+ */
+export const DECISION_PATH_KINDS = ['entry', 'exit', 'hold', 'skip', 'veto', 'rejected'];
+/** Order statuses meaning "sent but not filled yet" (the open list in orders.ts, plus broker words). */
+const OPEN_ORDER = /^(pending|approved|executing|submitted|partial|unknown|accepted|new|held)/i;
 
 /**
  * PURE. The six steps from signals to the trader's decision, each with ✓ (pass), ✗ (fail) or
@@ -420,10 +428,10 @@ export function decisionPath(input: {
     add('The trader\'s decision', 'not_checked', `No decision recorded for ${input.symbol}.`);
   } else {
     // An entry or exit whose order never filled (expired, cancelled, failed) did not buy or sell anything.
-    // An order still in flight (executing, submitted, unknown) is not a fill either, but has not failed yet.
+    // An order still in flight (pending, approved, executing, submitted, partial, unknown) is not a fill either, but has not failed yet.
     const unfilled = (d.kind === 'entry' || d.kind === 'exit') && d.executed === false;
     const verb = d.kind === 'entry' ? 'buy' : 'sell';
-    const open = /^(executing|submitted|accepted|new|pending|unknown|held)/i.test(d.orderStatus ?? '');
+    const open = OPEN_ORDER.test(d.orderStatus ?? '');
     const w = !unfilled ? decisionWords(d.decision)
       : open ? { words: `sent an order to ${verb} it that has not filled yet (${d.orderStatus})`, ok: false }
       : { words: `tried to ${verb} it but the order did not fill (${d.orderStatus ?? 'no fill recorded'})`, ok: false };

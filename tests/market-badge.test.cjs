@@ -8,6 +8,8 @@ const { badgeSession } = require('../src/core/time');
 
 // venueSession is the broker's session: 'regular', 'extended' or 'closed' (null = unknown).
 const model = (session, venueSession) => ({ tick: { session }, venueSession });
+// Tue 2026-11-24 12:00 ET: a daytime instant, so "closed" is not the night session.
+const day = new Date('2026-11-24T17:00:00Z');
 const words = { open: 'Market open', premarket: 'Extended hours', afterhours: 'Extended hours', closed: 'Market closed', unknown: 'Market session unavailable' };
 
 test('terminal: premarket with the broker in extended hours stays premarket', () => {
@@ -16,8 +18,8 @@ test('terminal: premarket with the broker in extended hours stays premarket', ()
 });
 
 test('terminal: broker session closed (holiday) shows closed', () => {
-  assert.equal(displaySession(model('premarket', 'closed')), 'closed');
-  assert.equal(displaySession(model('open', 'closed')), 'closed');
+  assert.equal(displaySession(model('premarket', 'closed'), day), 'closed');
+  assert.equal(displaySession(model('open', 'closed'), day), 'closed');
 });
 
 test('terminal: unknown broker session falls back to the clock guess', () => {
@@ -30,8 +32,8 @@ test('web badge has three states', () => {
   assert.equal(marketLabel('extended', 'premarket'), 'Extended hours');
   assert.equal(marketLabel('extended', 'afterhours'), 'Extended hours');
   assert.equal(marketLabel(null, 'afterhours'), 'Extended hours');
-  assert.equal(marketLabel('closed', 'premarket'), 'Market closed');
-  assert.equal(marketLabel(null, 'closed'), 'Market closed');
+  assert.equal(marketLabel('closed', 'premarket', day), 'Market closed');
+  assert.equal(marketLabel(null, 'closed', day), 'Market closed');
   assert.equal(marketLabel(null, null), 'Market session unavailable');
 });
 
@@ -51,4 +53,15 @@ test('badgeSession: extended with a disagreeing clock picks the side of the day 
   assert.equal(badgeSession('extended', 'closed', new Date('2026-11-23T08:59:00Z')), 'premarket');
   assert.equal(badgeSession('closed', 'open'), 'closed');
   assert.equal(badgeSession(null, undefined), null);
+});
+
+test('night session (21:00-04:00 ET): the market trades, this app does not', () => {
+  // Mon 2026-12-07 22:00 ET = 03:00 UTC Tue. Clock only (no calendar loaded here).
+  const night = new Date('2026-12-08T03:00:00Z');
+  assert.equal(displaySession(model('closed', 'closed'), night), 'night session (app off)');
+  assert.match(marketLabel('closed', 'closed', night), /^Night session: market trades, this app does not \(resumes 04:00 ET\)$/);
+  // 20:30 ET is the exchange pause: plain closed.
+  const pause = new Date('2026-12-08T01:30:00Z');
+  assert.equal(displaySession(model('closed', 'closed'), pause), 'closed');
+  assert.equal(marketLabel('closed', 'closed', pause), 'Market closed');
 });

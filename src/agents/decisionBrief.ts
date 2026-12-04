@@ -28,7 +28,7 @@ export async function buildDecisionBrief(): Promise<string> {
       emaSpreadPct: { value: f?.emaFast != null && f.emaSlow ? (f.emaFast / f.emaSlow - 1) * 100 : null, asOf: f?.barsAsOf ?? null, source: f?.barsSource ?? 'unavailable' },
       trendComposite: { value: f?.trendComposite ?? null, asOf: f?.barsAsOf ?? null, source: f?.barsSource ?? 'unavailable' },
       earningsDaysUntil: { value: cal?.calendar.daysUntil ?? null, asOf: cal?.fetchedAt ?? null, source: 'yahoo' } };
-    return { symbol: p.symbol, qty: p.qty, quoteAsOf: f?.quoteAsOf ?? null,
+    return { symbol: p.symbol, qty: p.qty, quoteAsOf: f?.quoteAsOf ?? null, ...(f?.priceNote ? { priceNote: f.priceNote } : {}),
       forward: forwardGeometry(price, stop?.stopPrice ?? null, target?.limitPrice ?? null, f?.atr ?? null),
       protectionKnown: orders !== null, fullyStopped: orders ? !!stop && stop.qty - stop.filled >= p.qty : null,
       thesis: evaluatePremises(entry.thesis, facts), originalHorizonDays: entry.thesis?.horizonDays ?? null,
