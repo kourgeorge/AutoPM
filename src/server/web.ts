@@ -2,6 +2,24 @@ import fs from 'node:fs';
 import path from 'node:path';
 import http from 'node:http';
 
+const WEB_DIR = path.join(__dirname, '../../web');
+const FIXED_ASSETS = ['/dashboard.css', '/favicon.svg'];
+
+/**
+ * The one list of dashboard files both servers may send: the page, its stylesheet and icon, and
+ * any script that sits directly in web/ (a single plain name ending in .js, so no path can climb
+ * out of web/). Returns the file inside web/ and its content type, or null when it is not allowed.
+ */
+export function webAsset(pathname: string): { file: string; type: string } | null {
+  let name: string;
+  if (pathname === '/') name = 'index.html';
+  else if (FIXED_ASSETS.includes(pathname)) name = pathname.slice(1);
+  else if (/^\/[A-Za-z0-9_-]+\.js$/.test(pathname) && fs.existsSync(path.join(WEB_DIR, pathname.slice(1)))) name = pathname.slice(1);
+  else return null;
+  const type = name.endsWith('.js') ? 'text/javascript' : name.endsWith('.css') ? 'text/css' : name.endsWith('.svg') ? 'image/svg+xml' : 'text/html; charset=utf-8';
+  return { file: path.join(WEB_DIR, name), type };
+}
+
 /** Asset server and streaming API proxy. Never imports the engine or account storage. */
 export function startWebServer(engine: URL, port: number): http.Server {
   if (engine.protocol !== 'http:' || !['127.0.0.1', 'localhost'].includes(engine.hostname)) throw new Error('The web server requires a local engine');
@@ -38,11 +56,11 @@ export function startWebServer(engine: URL, port: number): http.Server {
     res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
     res.setHeader('Referrer-Policy', 'no-referrer');
     const url = new URL(req.url ?? '/', 'http://localhost');
-    if (req.method === 'GET' && ['/', '/dashboard.js', '/dashboard.css', '/favicon.svg'].includes(url.pathname)) {
-      const file = url.pathname === '/' ? 'index.html' : url.pathname.slice(1);
+    const asset = req.method === 'GET' ? webAsset(url.pathname) : null;
+    if (asset) {
       try {
-        const content = fs.readFileSync(path.join(__dirname, '../../web', file));
-        res.setHeader('Content-Type', file.endsWith('.js') ? 'text/javascript' : file.endsWith('.css') ? 'text/css' : file.endsWith('.svg') ? 'image/svg+xml' : 'text/html; charset=utf-8');
+        const content = fs.readFileSync(asset.file);
+        res.setHeader('Content-Type', asset.type);
         res.end(content);
       } catch { fail(500, 'Dashboard assets are unavailable'); }
       return;

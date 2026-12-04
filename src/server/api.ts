@@ -11,6 +11,7 @@ import { aiConnectionStatus, saveAiConnection } from '../core/aiConnection';
 import { llmUsage, llmUsageForDay } from '../review/llmUsage';
 import { candidates, signalScorecard, saveLearningSettings, triggerLearning, learningRuns, rollbackLearning } from '../learning/loop';
 import { serviceStatus } from './status';
+import { webAsset } from './web';
 import { getPolicySnapshot, saveStrategy } from '../policy/load';
 import { readPolicyChanges, recordDashboardSave } from '../policy/mutate';
 import { signalTally } from '../strategy/signals';
@@ -142,10 +143,10 @@ export function startApiServer(deps: ApiServerDeps): ApiServer {
     res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
     res.setHeader('Referrer-Policy', 'no-referrer');
     const url = new URL(req.url ?? '/', 'http://localhost');
-    if (deps.serveWeb !== false && req.method === 'GET' && ['/', '/dashboard.js', '/dashboard.css', '/favicon.svg'].includes(url.pathname)) {
-      const file = url.pathname === '/' ? 'index.html' : url.pathname.slice(1);
-      res.writeHead(200, { 'Content-Type': file.endsWith('.js') ? 'text/javascript' : file.endsWith('.css') ? 'text/css' : file.endsWith('.svg') ? 'image/svg+xml' : 'text/html; charset=utf-8' });
-      res.end(fs.readFileSync(path.join(__dirname, '../../web', file))); return;
+    const asset = deps.serveWeb !== false && req.method === 'GET' ? webAsset(url.pathname) : null;
+    if (asset) {
+      res.writeHead(200, { 'Content-Type': asset.type });
+      res.end(fs.readFileSync(asset.file)); return;
     }
     const match = matchRoute(routes, req.method ?? 'GET', url.pathname);
     if (!match) {

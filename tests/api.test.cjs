@@ -36,6 +36,17 @@ test('the dashboard opens without a login',async()=>{
   assert.equal(icon.status,200);assert.equal(icon.headers.get('content-type'),'image/svg+xml');
   assert.equal((await request('/api/status')).res.status,200);
 });
+test('the engine API serves every page script from web/ and nothing outside it',async()=>{
+  const scripts=fs.readdirSync(path.join(__dirname,'../web')).filter(f=>f.endsWith('.js'));
+  assert.ok(scripts.length>=8);
+  for(const file of scripts){
+    const res=await fetch(base+'/'+file);
+    assert.equal(res.status,200,file);assert.equal(res.headers.get('content-type'),'text/javascript');
+    assert.equal(await res.text(),fs.readFileSync(path.join(__dirname,'../web',file),'utf8'));
+  }
+  const raw=route=>new Promise((resolve,reject)=>require('node:http').get({host:'127.0.0.1',port:server.address().port,path:route},res=>{res.resume();resolve(res.statusCode);}).on('error',reject));
+  for(const route of ['/../package.json','/%2e%2e/package.json','/package.json','/missing.js','/web/core.js','/dashboard.js'])assert.equal(await raw(route),404,route);
+});
 test('/api/status market counts extended hours as trading and the badge says Extended hours',async()=>{
   const { getLastTick } = require('../src/features/lastTick');
   const previous=getLastTick();

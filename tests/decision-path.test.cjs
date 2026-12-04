@@ -22,8 +22,8 @@ global.fetch = (...args) => { if (!String(args[0]).startsWith('http://127.0.0.1:
 const originals = [collector.collectBars, yahoo.getAnalystRaw, fundamentals.getFundamentals, regime.getCachedRegime];
 let server, base;
 
-// The web page's pure text helpers, run exactly as written in web/dashboard.js.
-const source = fs.readFileSync(path.join(__dirname, '../web/dashboard.js'), 'utf8');
+// The web page's pure text helpers, run exactly as written in web/watchlist.js.
+const source = fs.readFileSync(path.join(__dirname, '../web/watchlist.js'), 'utf8');
 const block = source.slice(source.indexOf('// BEGIN decision-path helpers'), source.indexOf('// END decision-path helpers'));
 const web = vm.runInNewContext(block + '\n;({ decisionStepLines, scoreTip, meetsMark, howSignalsLines })', {});
 
