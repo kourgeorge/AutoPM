@@ -25,7 +25,7 @@ let server, base;
 // The web page's pure text helpers, run exactly as written in web/watchlist.js.
 const source = fs.readFileSync(path.join(__dirname, '../web/watchlist.js'), 'utf8');
 const block = source.slice(source.indexOf('// BEGIN decision-path helpers'), source.indexOf('// END decision-path helpers'));
-const web = vm.runInNewContext(block + '\n;({ decisionStepLines, scoreTip, meetsMark, howSignalsLines })', {});
+const web = vm.runInNewContext(block + '\n;({ decisionStepLines, scoreTip, meetsMark, howSignalsSteps })', {});
 
 const now = Date.now();
 const signals = [
@@ -133,10 +133,11 @@ test('(c) the watchlist Score tooltip shows score × weight and today\'s minimum
   assert.equal(web.meetsMark(w.watchlist.find(r => r.symbol === 'FIXT')), '✓');
   assert.equal(web.meetsMark(w.watchlist.find(r => r.symbol === 'WEAK')), '✗');
   assert.equal(web.meetsMark({ meetsMinimum: null }), '');
-  const how = web.howSignalsLines(w.minimum, w.weights);
+  // T-156: the Signals tab shows the six steps as a short strip; step 2 carries the live minimum.
+  const how = web.howSignalsSteps(w.minimum);
   assert.equal(how.length, 6);
-  assert.match(how[0], /Current weights: EMA Momentum 0\.50, Trend Strength 2\.00/);
-  assert.ok(how[1].includes(w.minimum.label));
+  assert.equal(how[1].label, `Score ≥ ${w.minimum.label}, RSI ≥ ${w.minimum.rsiEntryMin}`);
+  for (const s of how) assert.ok(s.label.length <= 40 && s.tip && !s.tip.includes('\n'), s.label);
 });
 
 test('an entry whose order never filled is not shown as bought, and step 6 keeps a full stop before "still stands"', () => {

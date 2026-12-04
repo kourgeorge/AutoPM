@@ -485,7 +485,7 @@ button, input, select, textarea, .live-view .panel, .live-view > .chat, .card, .
 .meets-mark { font-size: 10px; } .meets-mark.pass { color: var(--up); } .meets-mark.fail { color: var(--down); }
 .watchlist-score-legend { margin: 0 0 6px; font-size: 11px; color: var(--ink-3); }
 .decision-summary { margin: 0 0 8px; font-weight: 600; white-space: pre-wrap; overflow-wrap: anywhere; }
-.decision-steps, .signals-how-steps { margin: 0; padding-left: 0; list-style: none; display: grid; gap: 6px; font-size: 13px; }
+.decision-steps { margin: 0; padding-left: 0; list-style: none; display: grid; gap: 6px; font-size: 13px; }
 .decision-step { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink-2); }
 .decision-step.fail { border-left: 2px solid var(--down); padding-left: 6px; }
 .decision-step.pass { border-left: 2px solid var(--up); padding-left: 6px; }
@@ -1188,3 +1188,19 @@ section.collapsed .collapse-toggle::before { transform: rotate(-45deg); }
 #view-strategy > section.panel.collapsed > :not(.pane-title) { display: none; }
 #view-strategy > section.panel.collapsed > .pane-title { margin-bottom: 0; }
 #view-strategy > section.panel.collapsed > .pane-title > :not(h2):not(.badge) { display: none; }
+
+/* Signals tab (T-156): compact step strip and a collapsed "How to read these numbers" glossary. */
+.signals-how-strip { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; counter-reset: how-step; }
+.signals-how-strip li { display: inline-flex; align-items: center; gap: 6px; }
+.signals-how-strip li + li::before { content: "→"; color: var(--ink-3); }
+.signals-how-strip .how-step { font-size: 12px; font-weight: 500; padding: 3px 9px; border-radius: 999px; background: var(--surface-2); color: var(--ink); border-color: var(--line-soft); cursor: help; }
+.signals-how-strip .how-step::before { counter-increment: how-step; content: counter(how-step) ". "; color: var(--ink-3); }
+.signals-how-strip .how-step:hover, .signals-how-strip .how-step:focus-visible { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+.signals-how-tip { margin: 8px 0 0; font-size: 12px; color: var(--ink-3); min-height: 1.4em; }
+.learning-help { margin: 10px 0 0; font-size: 12px; }
+.learning-help > summary { cursor: pointer; color: var(--ink-2); width: max-content; }
+.learning-help > summary:hover, .learning-help > summary:focus-visible { color: var(--accent); }
+.learning-glossary { margin: 8px 0 0; padding-left: 18px; display: grid; gap: 4px; color: var(--ink-2); }
+.learning-glossary strong { color: var(--ink); font-weight: 600; }
+#view-signals [data-help] { cursor: help; }
+#view-signals th[data-help], #view-signals abbr[data-help] { text-decoration: underline dotted var(--ink-3); text-underline-offset: 3px; }

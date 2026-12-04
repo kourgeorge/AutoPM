@@ -168,17 +168,16 @@ function scoreTip(row, minimum) {
 }
 /** ✓ when the Score meets today's minimum, ✗ when it is below, '' when there is no Score. */
 const meetsMark = row => row?.meetsMinimum == null ? '' : row.meetsMinimum ? '✓' : '✗';
-/** The Signals tab's "How signals are used": the same six steps, one line each, with the current weights. */
-function howSignalsLines(minimum, weights) {
-  const w = (weights || []).map(x => `${x.name}${x.learned ? ' (learned)' : ''} ${Number(x.weight).toFixed(2)}`).join(', ');
+/** The Signals tab's "How signals are used" strip: six short steps, each with its live number and a one-line explanation. */
+function howSignalsSteps(minimum) {
   return [
-    `1. Signals: each trend signal scores the stock from −1 (bearish) to +1 (bullish). Current weights: ${w || 'not known yet'}.`,
-    '2. Score: the weighted average of those scores (score × weight ÷ total weight). The trader may only consider buying when the Score is at or above today\'s minimum' +
-      (minimum ? ` (${minimum.label}), and RSI (momentum gauge, 0–100) is at least ${minimum.rsiEntryMin}.` : '.'),
-    '3. Chase filter: a stock already up more than its size limit over the last month counts as chasing, a reason to skip or wait.',
-    '4. Risk and plan: the risk budget sets how many shares are allowed; an entry plan needs reward:risk at or above the minimum and no blocking rule.',
-    '5. Price and quote: an entry needs a fresh price; the bid/ask is from IEX only (one exchange), not the whole market.',
-    '6. The trader decides: buy, skip or wait, and records its whole reason. Open a stock from the watchlist to see each step for it.',
+    { label: 'Signals', tip: 'Each trend signal scores the stock from −1 (bearish) to +1 (bullish); its weight is in the Built-in signals table.' },
+    { label: minimum ? `Score ≥ ${minimum.label}, RSI ≥ ${minimum.rsiEntryMin}` : 'Score ≥ today\'s minimum',
+      tip: 'Score = weighted average of the signals; the trader may only consider buying at or above today\'s minimum, with RSI (momentum, 0–100) high enough.' },
+    { label: 'Chase filter', tip: 'A stock already up more than its size limit over the last month counts as chasing: a reason to skip or wait.' },
+    { label: 'Risk & plan', tip: 'The risk budget sets the shares allowed; the plan needs enough reward for its risk and no blocking rule.' },
+    { label: 'Fresh price', tip: 'An entry needs a fresh price; the bid/ask is from IEX only (one exchange), not the whole market.' },
+    { label: 'Trader decides', tip: 'The trader buys, skips or waits and records its whole reason. Open a stock from the watchlist to see each step for it.' },
   ];
 }
 // END decision-path helpers
