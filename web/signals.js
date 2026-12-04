@@ -21,6 +21,8 @@ function learningGlossary(howToRead) {
 /** "Real trades" cell: how many closed trades had this signal at entry, and the rank agreement with their return. */
 const realTradesCell = rt => !rt || !rt.trades ? '—'
   : `${rt.trades} trade${rt.trades === 1 ? '' : 's'}${rt.rankAgreement == null ? '' : `, ${rt.rankAgreement >= 0 ? '+' : ''}${Number(rt.rankAgreement).toFixed(2)}`}`;
+/** An AI-written signal has a weight only while it counts; the API's 1 for the others is a default, not a share of the Score. */
+const learnedWeightCell = c => c.status === 'active' && c.weight != null ? Number(c.weight).toFixed(2) : '—';
 // END signals-help helpers
 /** Puts each glossary line on the matching table headers as a tooltip, and in the "How to read these numbers" list. */
 function applyLearningHelp(howToRead) {
@@ -99,7 +101,7 @@ async function loadLearning() {
   rows('learning-builtins', r.builtIns, s => [s.name, Number(s.weight).toFixed(2), icCell(s.olderYears), icCell(s.lastTwoYears), icCell(s.lastYear).replace(/ \(.*\)/, ''), icCell(s.etfOnly?.lastTwoYears),
     s.lastTwoYears.hitRate == null ? '—' : `${Math.round(s.lastTwoYears.hitRate * 100)}% of days`,
     `${s.lastTwoYears.upMarketIC ?? '—'} / ${s.lastTwoYears.downMarketIC ?? '—'}`, realTradesCell(s.realTrades)]);
-  rows('learning-learned', [...r.learned].reverse(), c => [c.name, signalStatus[c.status] || c.status, rowSummary(c.reason), icCell(c.olderYears), icCell(c.lastTwoYears),
+  rows('learning-learned', [...r.learned].reverse(), c => [c.name, signalStatus[c.status] || c.status, learnedWeightCell(c), rowSummary(c.reason), icCell(c.olderYears), icCell(c.lastTwoYears),
     c.live && c.live.days ? `${icCell(c.live).replace(/ \(.*\)/, '')} (${c.live.days})` : '—', rowSummary(c.idea), uiButton('View', () => showSignalCode(c.id))]);
 }
 async function showSignalCode(id) {

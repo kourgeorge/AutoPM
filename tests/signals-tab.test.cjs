@@ -15,7 +15,7 @@ const between = (src, a, b) => src.slice(src.indexOf(a), src.indexOf(b));
 const helpers = vm.runInNewContext(
   between(watchlistJs, '// BEGIN decision-path helpers', '// END decision-path helpers') +
   between(signalsJs, '// BEGIN signals-help helpers', '// END signals-help helpers') +
-  '\n;({ howSignalsSteps, learningGlossary, realTradesCell })', {});
+  '\n;({ howSignalsSteps, learningGlossary, realTradesCell, learnedWeightCell })', {});
 
 const minimum = { compositeMin: 0.2, rsiEntryMin: 50, regime: 'expansion', label: '+0.20 (expansion)' };
 const howToRead = "For each signal, the daily rank agreement (IC, -1..+1) between its score and each stock's return from the next open to 5 trading days later, across 60 stocks. tStat above ~2 is unlikely to be luck for one signal; with many tested, more is needed (the current bar for new ideas is 2.94). Weights scale each signal's share.";
@@ -61,6 +61,16 @@ test('the built-in signal table has the Weight column and header tooltips for IC
   assert.match(signalsJs, /querySelectorAll\('#view-signals \[data-help\]'\)\.forEach\(el => \{ if \(byKey\[el\.dataset\.help\]\) el\.title = byKey/);
   assert.equal(helpers.realTradesCell(null), '—');
   assert.equal(helpers.realTradesCell({ trades: 3, rankAgreement: 0.5 }), '3 trades, +0.50');
+});
+
+test('the AI-written signal table shows the weight of a counting signal, and a dash for the rest', () => {
+  const head = view.match(/<table[^>]*aria-labelledby="learning-learned-title"><thead><tr>([\s\S]*?)<\/tr>/)[1];
+  const cols = [...head.matchAll(/<th scope="col"( data-help="(\w+)")?>([\s\S]*?)<\/th>/g)].map(m => [m[3].replace(/<[^>]+>/g, ''), m[2] || null]);
+  assert.deepEqual(cols.slice(0, 4), [['Signal', null], ['Status', null], ['Weight', 'weight'], ['Why', null]]);
+  assert.match(signalsJs, /signalStatus\[c\.status\] \|\| c\.status, learnedWeightCell\(c\),/);
+  assert.equal(helpers.learnedWeightCell({ status: 'active', weight: 0.5 }), '0.50');
+  assert.equal(helpers.learnedWeightCell({ status: 'shadow', weight: 1 }), '—');
+  assert.equal(helpers.learnedWeightCell({ status: 'active' }), '—');
 });
 
 test('the signal data comes before the past runs on the Signals tab', () => {
